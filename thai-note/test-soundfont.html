@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทดสอบเสียงเครื่องดนตรี (soundfont) กับระดับเสียงไทย</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/Sarabun/Sarabun.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/TlwgTypist/TlwgTypist.css">
+<style>
+  :root { --line: #d9dde3; --accent: #2563a8; --muted: #6b7280; }
+  body { font-family: Sarabun, sans-serif; margin: 0; background: #f6f7f9; color: #1f2328; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select, input { font: inherit; }
+  button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: #e8f0fa; border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  button.play { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .inst .st { display: block; font-size: 11px; color: var(--muted); }
+  .notes button { font-family: 'Tlwg Typist', monospace; font-size: 18px; min-width: 48px; }
+  textarea { width: 100%; box-sizing: border-box; font: 18px 'Tlwg Typist', monospace; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+  th { color: var(--muted); font-weight: normal; }
+  td.mono { font-family: 'Tlwg Typist', monospace; }
+  label { display: inline-flex; gap: 6px; align-items: center; }
+  #log { font-size: 13px; color: var(--muted); min-height: 1.4em; }
+  .note { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>ทดสอบเสียงเครื่องดนตรี (soundfont) กับระดับเสียงไทย</h1>
+  <p class="sub">หน้าทดสอบแยก ยังไม่ได้ใส่ในโปรแกรมหลัก · เสียงจาก FluidR3_GM (MIT) ผ่าน gleitz/midi-js-soundfonts</p>
+
+  <section>
+    <h2>1. เลือกเครื่องดนตรี</h2>
+    <div class="row inst" id="instruments"></div>
+    <p id="log"></p>
+  </section>
+
+  <section>
+    <h2>2. ระดับเสียง</h2>
+    <div class="row">
+      <label>ระบบเสียง
+        <select id="tuning">
+          <option value="strings">ไทย: เครื่องสาย (กรมศิลป์)</option>
+          <option value="piphat">ไทย: ปี่พาทย์ (กรมศิลป์)</option>
+          <option value="western">สากล: C major (เทียบ)</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="retune" checked> ปรับความถี่ให้ตรงระดับเสียง (playbackRate)</label>
+    </div>
+    <p class="note">เอาติ๊กออก = เล่นไฟล์เสียงสากลที่ใกล้ที่สุดตรง ๆ ไม่ปรับ จะได้ยินความเพี้ยนจากระดับเสียงไทย</p>
+  </section>
+
+  <section>
+    <h2>3. กดฟังทีละเสียง</h2>
+    <div class="row notes" id="noteButtons"></div>
+    <table>
+      <thead><tr><th>โน้ต</th><th>ความถี่ที่ต้องการ</th><th>ไฟล์เสียงที่ใช้</th><th>ความถี่ไฟล์</th><th>playbackRate</th><th>ห่าง (cent)</th></tr></thead>
+      <tbody id="table"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. เล่นทำนอง</h2>
+    <textarea id="melody" rows="3">---ซ -ซซซ ลซมซ -ล-ดํ ---ดํ -ดํดํดํ -ซ-ม รด-ร
+-ด-ร -ม-ซ -ม-ร ดรมซ ลซมร -ด-ร -มรด -ฺล-ด</textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="play" id="playMelody">▶ เล่นทำนอง</button>
+      <button id="playScale">▶ ไล่เสียง ด → ดํ → ด</button>
+      <button id="stop">■ หยุด</button>
+      <label>ความเร็ว (จังหวะย่อย/นาที) <input type="number" id="speed" value="360" min="60" max="900" step="30" style="width:80px"></label>
+    </div>
+    <p class="note">แต่ละตัวอักษร = 1 จังหวะย่อย · <code>-</code> = ลากเสียงเดิม · <code>ํ</code> สูง · <code>ฺ</code> ต่ำ</p>
+  </section>
+</main>
+
+<script>
+  // ---------- ข้อมูลเครื่องดนตรี (ชื่อไฟล์ใน FluidR3_GM) ----------
+  const SF_BASE = "https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/";
+  const INSTRUMENTS = [
+    ["sine", "Sine (เดิม)", null],
+    ["xylophone", "Xylophone", true],
+    ["marimba", "Marimba", true],
+    ["flute", "Flute", false],
+    ["koto", "Koto", true],
+    ["acoustic_grand_piano", "Piano", true],
+    ["clarinet", "Clarinet", false],
+  ];   // ค่าที่ 3: true = เสียงตีหรือดีด ปล่อยให้เสียงค้างหลังจบโน้ตได้, false = เสียงเป่า หยุดตามความยาวโน้ต
+
+  // ---------- ระดับเสียง (เหมือน rtttl.js: key 12 = เครื่องสาย, 13 = ปี่พาทย์) ----------
+  const TUNINGS = {
+    strings: { c: 230.3, d: 254.2, e: 280.7, f: 309.9, g: 342.2, a: 377.8, b: 417.2 },
+    piphat:  { c: 254.2, d: 280.7, e: 309.9, f: 342.2, g: 377.8, a: 417.2, b: 460.6 },
+    western: { c: 261.63, d: 293.66, e: 329.63, f: 349.23, g: 392.0, a: 440.0, b: 493.88 },
+  };
+  const THAI = { "ด": "c", "ร": "d", "ม": "e", "ฟ": "f", "ซ": "g", "ล": "a", "ท": "b" };
+  const SCALE = ["ดฺ", "รฺ", "มฺ", "ฟฺ", "ซฺ", "ลฺ", "ทฺ", "ด", "ร", "ม", "ฟ", "ซ", "ล", "ท", "ดํ", "รํ", "มํ"];
+
+  function freqOf(note) {
+    const base = TUNINGS[document.getElementById("tuning").value][THAI[note[0]]];
+    if (note.includes("ํ")) return base * 2;
+    if (note.includes("ฺ")) return base / 2;
+    return base;
+  }
+
+  // ---------- โหลด soundfont ----------
+  window.MIDI = { Soundfont: {} };
+  let ctx = null;
+  const audio = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
+  const loaded = {};     // name -> Promise
+  const buffers = {};    // name -> { midi: AudioBuffer }
+  const NAMES = { C: 0, Db: 1, D: 2, Eb: 3, E: 4, F: 5, Gb: 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11 };
+  const midiOf = key => { const m = key.match(/^([A-G]b?)(-?\d+)$/); return m ? (+m[2] + 1) * 12 + NAMES[m[1]] : null; };
+  const midiFreq = m => 440 * Math.pow(2, (m - 69) / 12);
+
+  function loadInstrument(name) {
+    if (loaded[name]) return loaded[name];
+    loaded[name] = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = SF_BASE + name + "-mp3.js";
+      s.onload = () => resolve(window.MIDI.Soundfont[name]);
+      s.onerror = () => { delete loaded[name]; reject(new Error("โหลดไม่สำเร็จ")); };
+      document.head.appendChild(s);
+    });
+    return loaded[name];
+  }
+  // ถอดรหัสไฟล์เสียงเฉพาะโน้ตที่ใช้ (เก็บไว้ใช้ซ้ำ)
+  async function getSample(name, midi) {
+    buffers[name] = buffers[name] || {};
+    if (buffers[name][midi]) return buffers[name][midi];
+    const font = await loadInstrument(name);
+    const key = Object.keys(font).find(k => midiOf(k) === midi);
+    const data = await (await fetch(font[key])).arrayBuffer();
+    return (buffers[name][midi] = await audio().decodeAudioData(data));
+  }
+  // โน้ตสากลที่ใกล้ที่สุด + playbackRate
+  function plan(freq) {
+    const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+    const sampleFreq = midiFreq(midi);
+    const retune = document.getElementById("retune").checked;
+    return { midi, sampleFreq, rate: retune ? freq / sampleFreq : 1, cents: 1200 * Math.log2(freq / sampleFreq) };
+  }
+
+  // ---------- เล่นเสียง ----------
+  let current = "xylophone";
+  let playing = [];
+  async function playNote(note, when, dur) {
+    const c = audio();
+    const freq = freqOf(note);
+    const inst = INSTRUMENTS.find(i => i[0] === current);
+    const gain = c.createGain();
+    gain.connect(c.destination);
+    if (current === "sine") {
+      const osc = c.createOscillator();
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      gain.gain.setValueAtTime(0.5, when);
+      gain.gain.setTargetAtTime(0, when + dur - 0.02, 0.01);
+      osc.start(when); osc.stop(when + dur + 0.05);
+      playing.push(osc);
+      return;
+    }
+    const p = plan(freq);
+    const buf = await getSample(current, p.midi);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = p.rate;
+    src.connect(gain);
+    const ring = inst[2] ? Math.min(buf.duration, dur + 0.6) : dur;   // ตี/ดีด ให้เสียงค้างต่ออีกนิด
+    gain.gain.setValueAtTime(1, when);
+    gain.gain.setTargetAtTime(0, when + ring - 0.03, 0.03);
+    src.start(when);
+    src.stop(when + ring + 0.2);
+    playing.push(src);
+  }
+  function stopAll() {
+    playing.forEach(n => { try { n.stop(); } catch (e) {} });
+    playing = [];
+  }
+
+  // แปลงทำนองเป็นรายการ [โน้ต, จำนวนจังหวะย่อย]
+  function parseMelody(text) {
+    const out = [];
+    const chars = [...text.replace(/[\s\/]/g, "")];
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      if (THAI[ch]) {
+        let n = ch;
+        if (chars[i + 1] === "ํ" || chars[i + 1] === "ฺ") n += chars[++i];
+        out.push([n, 1]);
+      } else if (ch === "-" ) {
+        if (out.length && out[out.length - 1][0]) out[out.length - 1][1]++;
+        else out.push([null, 1]);   // ลากก่อนมีโน้ต = เงียบ
+      } else if (ch === "x") out.push([null, 1]);
+    }
+    return out;
+  }
+  async function playSequence(seq) {
+    stopAll();
+    const c = audio();
+    await c.resume();
+    const step = 60 / (+document.getElementById("speed").value || 360);
+    // โหลดไฟล์เสียงทั้งหมดก่อนเริ่ม จังหวะจะได้ไม่สะดุด
+    if (current !== "sine") {
+      log("กำลังเตรียมเสียง…");
+      await Promise.all(seq.filter(s => s[0]).map(s => getSample(current, plan(freqOf(s[0])).midi)));
+    }
+    let t = c.currentTime + 0.1;
+    for (const [note, beats] of seq) {
+      if (note) playNote(note, t, beats * step);
+      t += beats * step;
+    }
+    log("กำลังเล่น · " + INSTRUMENTS.find(i => i[0] === current)[1]);
+  }
+
+  // ---------- หน้าตา ----------
+  const log = m => { document.getElementById("log").textContent = m; };
+  const instBox = document.getElementById("instruments");
+  INSTRUMENTS.forEach(([name, label]) => {
+    const b = document.createElement("button");
+    b.dataset.name = name;
+    b.innerHTML = label + '<span class="st">' + (name === "sine" ? "สังเคราะห์" : "ยังไม่โหลด") + "</span>";
+    b.addEventListener("click", async () => {
+      current = name;
+      instBox.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      if (name === "sine") { log("Sine: คลื่นเสียงแบบเดิมของโปรแกรม"); return; }
+      const st = b.querySelector(".st");
+      st.textContent = "กำลังโหลด…";
+      log("กำลังโหลด " + label + " (ประมาณ 0.5–1.5 MB)…");
+      const t0 = performance.now();
+      try {
+        await loadInstrument(name);
+        st.textContent = "พร้อม";
+        log(label + " พร้อมใช้ (" + Math.round(performance.now() - t0) + " ms)");
+        playNote("ด", audio().currentTime + 0.05, 0.5);
+      } catch (e) { st.textContent = "ผิดพลาด"; log(label + ": " + e.message); }
+    });
+    instBox.appendChild(b);
+  });
+
+  const noteBox = document.getElementById("noteButtons");
+  SCALE.forEach(n => {
+    const b = document.createElement("button");
+    b.textContent = n;
+    b.addEventListener("click", async () => { await audio().resume(); if (current !== "sine") await getSample(current, plan(freqOf(n)).midi); playNote(n, audio().currentTime + 0.02, 0.6); });
+    noteBox.appendChild(b);
+  });
+
+  function renderTable() {
+    const names = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+    document.getElementById("table").innerHTML = SCALE.map(n => {
+      const f = freqOf(n), p = plan(f);
+      return `<tr><td class="mono">${n}</td><td>${f.toFixed(1)} Hz</td><td>${names[p.midi % 12]}${Math.floor(p.midi / 12) - 1}</td>` +
+        `<td>${p.sampleFreq.toFixed(1)} Hz</td><td>${p.rate.toFixed(4)}</td><td>${p.cents >= 0 ? "+" : ""}${p.cents.toFixed(0)}</td></tr>`;
+    }).join("");
+  }
+  document.getElementById("tuning").addEventListener("change", renderTable);
+  document.getElementById("retune").addEventListener("change", renderTable);
+  renderTable();
+
+  document.getElementById("playMelody").addEventListener("click", () => playSequence(parseMelody(document.getElementById("melody").value)));
+  document.getElementById("playScale").addEventListener("click", () => {
+    const up = ["ด", "ร", "ม", "ฟ", "ซ", "ล", "ท", "ดํ"];
+    playSequence([...up, ...up.slice(0, -1).reverse()].map(n => [n, 2]));
+  });
+  document.getElementById("stop").addEventListener("click", () => { stopAll(); log("หยุด"); });
+  instBox.querySelector('[data-name="xylophone"]').setAttribute("aria-pressed", "true");
+</script>
+</body>
+</html>

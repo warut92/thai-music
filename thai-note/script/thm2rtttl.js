@@ -4,10 +4,17 @@ let pureNote = []
 let note = ""
 let songName = ""
 
+// ลบข้อมูลจัดหน้าของโหมดพิมพ์โน้ต (#pos, #composer, #text ...) ออกจากหัวเพลง (ก่อน ":") ไม่ให้ถูกเล่น
+function stripLayoutMeta(text) {
+  const i = text.indexOf(":");
+  if (i < 0) return text;
+  return text.slice(0, i).replace(/\(#[^)]*\)/g, "") + text.slice(i);
+}
+
 function convert() {
   //โน้ตทั้งหมด
   let thmtextarea = document.getElementById('thm');
-  let allText = thmtextarea.value;
+  let allText = stripLayoutMeta(thmtextarea.value);
 
   if (allText.trim() == "") {
     alert("กรุณากรอกโน้ตดนตรีไทยก่อนกดปุ่มเล่น")
@@ -77,6 +84,8 @@ if (result) {
     }
   //การทำความสะอาดโน้ต
   // console.log(note);
+  // บรรทัด "//ข้อความ" (เช่น //กลับต้น) = ข้อความกำกับ ไม่ถูกเล่น (ต้องตัดก่อนลบขึ้นบรรทัด)
+  note = note.replace(/^[ \t]*\/\/.*$/gm, '');
   note = note.replace(/\s/g, '');
   note = note.replace(/\n/g, '');
   note = note.replace(/\//g, '');

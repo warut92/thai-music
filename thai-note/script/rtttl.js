@@ -252,19 +252,46 @@ var rtttlPlay = (function () {
       tempoScale = 1;   // เริ่มที่ BPM ตามหัวเพลง (ช่อง ♩ = ซิงก์กับหัวเพลงอยู่แล้ว)
 
       var typeElem = document.getElementById('type');
-      player = {
+      var waveType = typeElem ? typeElem.value : 'sine';
+      var p = player = {
         ctx: audioCtx,
         melody: parsedRtttl.melody,
-        waveType: typeElem ? typeElem.value : 'sine',
+        waveType: waveType,
+        // เสียงเครื่องดนตรี (soundfont.js) แทนคลื่นสังเคราะห์
+        instrument: window.Soundfont && Soundfont.isInstrument(waveType) ? waveType : null,
         nextIndex: 0,                       // โน้ตถัดไปที่จะจัดคิว
-        nextTime: audioCtx.currentTime + 0.05,
+        nextTime: 0,
         nextNoteId: 1,                      // ลำดับจังหวะย่อย (id ของ note-N)
         timeline: []
       };
 
-      _scheduleAhead(player);
-      schedTimer = setInterval(function () { _scheduleAhead(player); }, SCHED_INTERVAL);
-      _syncHighlight(player);
+      var start = function () {
+        if (shouldStop || p !== player) return;   // กดหยุด/เล่นใหม่ระหว่างโหลดเสียง
+        p.nextTime = p.ctx.currentTime + 0.05;
+        _scheduleAhead(p);
+        schedTimer = setInterval(function () { _scheduleAhead(p); }, SCHED_INTERVAL);
+        _syncHighlight(p);
+      };
+
+      if (p.instrument) {
+        // โหลด/ถอดรหัสเสียงของโน้ตที่ใช้ให้ครบก่อนเริ่ม จังหวะจะได้ไม่สะดุด
+        var statusElem = document.getElementById('status');
+        if (statusElem) statusElem.innerHTML = ': กำลังโหลดเสียง ' + Soundfont.info(p.instrument).label + '…';
+        Soundfont.prepare(p.instrument, p.melody.map(function (m) { return m.frequency; }))
+          .then(function () {
+            if (statusElem && p === player) statusElem.innerHTML = ': กำลังเล่น';
+            start();
+          })
+          .catch(function (err) {
+            if (p !== player) return;
+            if (statusElem) statusElem.innerHTML = ': ' + err.message + ' ใช้เสียง Sine แทน';
+            p.instrument = null;
+            p.waveType = 'sine';
+            start();
+          });
+      } else {
+        start();
+      }
     } catch (err) {
       alert(err);
     }
@@ -349,9 +376,25 @@ var rtttlPlay = (function () {
         });
       }
 
-      if (item.frequency > 0) {
+      var smp = item.frequency > 0 && p.instrument ? Soundfont.sample(p.instrument, item.frequency) : null;
+      if (smp) {
+        // เสียงเครื่องดนตรี: เล่นไฟล์เสียงสากลที่ใกล้ที่สุด ปรับ playbackRate ให้ได้ความถี่ตรง
+        var src = ctx.createBufferSource();
+        var gain = ctx.createGain();
+        src.buffer = smp.buffer;
+        src.playbackRate.value = smp.rate;
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        var ring = Soundfont.info(p.instrument).ring
+          ? Math.min(smp.buffer.duration / smp.rate, noteDuration + Soundfont.RING_TIME)
+          : noteDuration;
+        gain.gain.setValueAtTime(1, p.nextTime);
+        gain.gain.setTargetAtTime(0, p.nextTime + Math.max(0.01, ring - 0.03), 0.03);   // ค่อย ๆ เบาลง ไม่ให้มีเสียงคลิก
+        src.start(p.nextTime);
+        src.stop(p.nextTime + ring + 0.2);
+      } else if (item.frequency > 0) {
         var osc = ctx.createOscillator();
-        osc.type = p.waveType;
+        osc.type = p.instrument ? 'sine' : p.waveType;   // เครื่องดนตรีที่ไม่มีไฟล์เสียงโน้ตนั้น ใช้ sine แทน
         osc.frequency.value = item.frequency;
 
         osc.connect(ctx.destination);

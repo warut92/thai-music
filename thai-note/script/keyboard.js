@@ -73,9 +73,16 @@
   let current = "note";
   let shift = 0; // 0 = ปิด, 1 = ตัวถัดไป, 2 = ล็อก
 
-  // อักขระประกอบ (สระบน/ล่าง วรรณยุกต์) แสดงคู่กับ ◌ ให้อ่านง่าย
+  // อักขระประกอบ (สระบน/ล่าง วรรณยุกต์): ไม่ใช้ ◌ แต่วางบนช่องว่างไม่ตัดบรรทัด (NBSP)
+  // แล้วเลื่อนมากลางปุ่มด้วย class kb-mark-above / kb-mark-below (CSS ใน index.html)
   const COMBINING = /^[ัิ-ฺ็-๎]$/;
-  const show = ch => (COMBINING.test(ch) ? "◌" + ch : ch);
+  const BELOW = /^[ุ-ฺ]$/;   // สระล่าง ุ ู และพินทุ ฺ
+  function setLabel(el, ch) {
+    const mark = !!ch && COMBINING.test(ch);
+    el.textContent = mark ? " " + ch : ch;
+    el.classList.toggle("kb-mark-above", mark && !BELOW.test(ch));
+    el.classList.toggle("kb-mark-below", mark && BELOW.test(ch));
+  }
 
   // ---------- แทรก/ลบข้อความที่ตำแหน่ง caret ----------
   function changed() {
@@ -180,9 +187,9 @@
       if (b.dataset.n === undefined) return;
       const main = shift ? b.dataset.s : b.dataset.n;
       const alt = shift ? b.dataset.n : b.dataset.s;
-      b.querySelector(".kb-main").textContent = show(main);
+      setLabel(b.querySelector(".kb-main"), main);
       // ตัวอังกฤษพิมพ์ใหญ่/เล็กไม่ต้องแสดงซ้ำที่มุม
-      b.querySelector(".kb-l3").textContent = alt && alt.toLowerCase() !== main.toLowerCase() ? show(alt) : "";
+      setLabel(b.querySelector(".kb-l3"), alt && alt.toLowerCase() !== main.toLowerCase() ? alt : "");
       b.setAttribute("aria-label", main);
     });
   }

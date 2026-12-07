@@ -195,8 +195,10 @@ function addRowTextarea() {
 //สร้างลิงก์สำหรับการแชร์
 function getSongHash() {
   //สร้างตัวแปรสำหรับการสร้างลิงก์ใหม่ โดยการกดปุ่มเพื่อรันฟังก์ชัน
-  let song = document.getElementById('thm').value;
-  song = song.replace(/\n/g, "%0A")
+  // thmFullText() = โน้ต + ข้อมูลแบบอักษร (#font ...) ที่ซ่อนจากช่องพิมพ์
+  let song = typeof thmFullText === "function" ? thmFullText() : document.getElementById('thm').value;
+  // % ต้องเข้ารหัสก่อน ไม่งั้น decodeURI ตอนเปิดลิงก์จะถอดรหัส %20 %28 ฯลฯ ใน (#font) (#composer) ผิด
+  song = song.replace(/%/g, "%25").replace(/\n/g, "%0A")
   let songName = song.split("(")[0];
   location.hash = song
   navigator.clipboard.writeText(" https://music.warut.net/thai-note/"+ location.hash)
@@ -234,7 +236,6 @@ function loadShareSong() {
         let shareSong = location.hash
         let decodeSongSlice = shareSong.slice(1)
         document.getElementById('thm').innerHTML = decodeURI(decodeSongSlice)
-        showTable()
     }
 }
 loadShareSong()
@@ -374,8 +375,20 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!isEnabled) return;
   
       if (keyMap[event.key]) {
+        // โหมดพิมพ์โน้ต: ช่องอื่นบนหน้า A4 (ชื่อเพลง, ผู้ประพันธ์ ฯลฯ) พิมพ์ตัวเลขได้ตามปกติ
+        // (ยกเว้นช่องในตารางโน้ต)
+        if (event.target.isContentEditable && event.target.dataset.part !== "notes" && !event.target.closest(".a4-grid")) return;
+
         event.preventDefault();
-  
+
+        // ช่องพิมพ์โน้ตบนหน้า A4: แทรกที่ตำแหน่งเคอร์เซอร์ (input event จะซิงก์กลับไปที่ #thm เอง)
+        if (event.target.isContentEditable) {
+          // ค่าโน้ต 1/2, 1/4 ที่เลือกในแถบบนหน้า A4: ใส่ ' หรือ '' นำหน้า
+          if (window.insertNoteText) window.insertNoteText(event.target, keyMap[event.key]);
+          else document.execCommand("insertText", false, keyMap[event.key]);
+          return;
+        }
+
         const start = thm.selectionStart;
         const end = thm.selectionEnd;
         const text = thm.value;
@@ -407,12 +420,12 @@ document.addEventListener("DOMContentLoaded", function () {
       addRowTextarea()
     }
 
-    increaseBtn.addEventListener("click", () => {
+    if (increaseBtn) increaseBtn.addEventListener("click", () => {   // ปุ่ม −/+ เดิมถูกนำออก (ใช้ แบบอักษร > โน้ตดนตรี แทน)
       fontSize += 2;
       updateFontSize();
     });
 
-    decreaseBtn.addEventListener("click", () => {
+    if (decreaseBtn) decreaseBtn.addEventListener("click", () => {
       if (fontSize > 8) {
         fontSize -= 2;
         updateFontSize();
@@ -513,318 +526,6 @@ document.addEventListener("DOMContentLoaded", function () {
         updateTempoInText(value);
       }
     });
-    //สร้างตารางโน้ตสำหรับแสดงผล
-    function showTable() {
-
-      const settingArea = document.getElementById("settingArea");
-      const thmArea = document.getElementById("thm");
-      const settingTableArea = document.getElementById("sizeTable");
-      const outputArea = document.getElementById("output");
-  
-      // =========================================
-      // สลับการแสดงผล
-      // =========================================
-  
-      if (settingArea.style.display === "none") {
-  
-          settingArea.style.display = "flex";
-          thmArea.style.display = "block";
-          outputArea.style.display = "none";
-          settingTableArea.style.display = "none";
-  
-      } else {
-  
-          settingArea.style.display = "none";
-          thmArea.style.display = "none";
-          settingTableArea.style.display = "flex";
-          outputArea.style.display = "block";
-      }
-  
-  
-      // =========================================
-      // รับค่า textarea
-      // =========================================
-  
-      const textarea = document.getElementById("thm");
-      const output = document.getElementById("output");
-  
-      // ล้างผลลัพธ์เก่า
-      output.innerHTML = "";
-  
-      let text = textarea.value.trim();
-  
-      // ถ้าไม่มีข้อความ
-      if (!text) {
-          return;
-      }
-  
-      // เช็คว่าในข้อความมีเครื่องหมาย > หรือไม่
-      let isFoundStartPoint = !text.includes(">");
-
-      // ระดับสะบัดแบบกลุ่ม: 0 = ปกติ, 1 = ภายใน [ ], 2 = ภายใน [[ ]] (ต่อเนื่องข้ามช่องได้)
-      let bracketLevel = 0;
-  
-      // ตัวแปรนับ ID โน้ต
-      let noteIdCounter = 1;
-  
-      // =========================================
-      // แยกข้อความออกเป็นบรรทัด
-      // =========================================
-  
-      const lines = text.split(/\r?\n/);
-      // table ปัจจุบัน
-      let currentTable = null;
-  
-      // =========================================
-      // วนแต่ละบรรทัด
-      // =========================================
-  
-      lines.forEach((line, index) => {
-  
-          // =====================================
-          // บรรทัดว่าง = จบ table เดิม
-          // =====================================
-  
-          if (line.trim() === "") {
-              currentTable = null;
-              return;
-          }
-  
-          // ตัดช่องว่างหน้า-หลัง
-          line = line.trim();
-  
-          // =========================================
-          // เพลง + tempo
-          // =========================================
-  
-          if (index === 0 && line.includes(":")) {
-            const titlePart = line.split(":")[0];
-            
-            // ลบวงเล็บและข้อความทั้งหมดที่อยู่ในวงเล็บออก
-            const name = titlePart.replace(/\([^)]*\)/g, "").trim();
-            
-            // ดึงข้อมูลในวงเล็บ (ถ้าต้องการเก็บค่าไว้ใช้ใน tempo)
-            const tempoMatch = titlePart.match(/\((.*?)\)/);
-            const tempo = tempoMatch ? tempoMatch[1] : "";
-        
-            const hTitle = document.createElement("h2");
-            hTitle.textContent = name;
-            output.appendChild(hTitle);
-        
-            return;
-        }
-  
-  
-          // =========================================
-          // ท่อนเพลง
-          // =========================================
-  
-          if (/^\(.*\)$/.test(line)) {
-              const section = document.createElement("h");
-              section.textContent = line.replace(/[()]/g, "");
-              output.appendChild(section);
-  
-              currentTable = document.createElement("table");
-              currentTable.border = "1";
-              currentTable.style.borderCollapse = "collapse";
-              output.appendChild(currentTable);
-  
-              return;
-          }
-  
-  
-          // =========================================
-          // ถ้ายังไม่มี table ให้สร้างใหม่
-          // =========================================
-  
-          if (!currentTable) {
-              currentTable = document.createElement("table");
-              currentTable.border = "1"; 
-              currentTable.style.borderCollapse = "collapse";
-              output.appendChild(currentTable);
-          }
-  
-  
-          // =========================================
-          // สร้างแถว
-          // =========================================
-  
-          const tr = document.createElement("tr");
-  
-          // แยกโน้ตด้วยช่องว่าง
-          const columns = line.split(/\s+/);
-  
-  
-          // =========================================
-          // สร้าง td และ span id (รองรับ sabat1, sabat2, accidental และ triplet)
-          // =========================================
-  
-          columns.forEach(col => {
-  
-              const td = document.createElement("td");
-              td.style.padding = "6px";
-  
-              let isTriplet = false; // ตัวแปรสำหรับเช็คว่า td นี้มี } หรือไม่
-              const chars = col.split("");
-  
-              for (let i = 0; i < chars.length; i++) {
-                  let char = chars[i];
-  
-                  // 1. ลบ/ข้ามเครื่องหมาย {
-                  // [ / [[ เปิดกลุ่มสะบัด, ] / ]] ปิดกลุ่ม (ไม่แสดงเครื่องหมาย)
-                  if (char === "[") {
-                      bracketLevel = chars[i + 1] === "[" ? 2 : 1;
-                      if (bracketLevel === 2) i++;
-                      continue;
-                  }
-                  if (char === "]") {
-                      if (chars[i + 1] === "]") i++;
-                      bracketLevel = 0;
-                      continue;
-                  }
-
-                  if (char === "{") {
-                      continue;
-                  }
-  
-                  // 2. หากเจอ } ให้ตั้งค่าความสัมพันธ์เพื่อใส่ class triplet และข้ามการแสดงผล
-                  if (char === "}") {
-                      isTriplet = true;
-                      continue;
-                  }
-  
-                  if (char === ">") {
-                      isFoundStartPoint = true;
-                      continue;
-                  }
-  
-                  // แปลง b เป็น ♭ และ # เป็น ♯
-                  if (char === 'b' || char === '#') {
-                      const spanAcc = document.createElement("span");
-                      spanAcc.className = "accidental";
-                      spanAcc.textContent = (char === 'b') ? '♭' : '♯';
-                      td.appendChild(spanAcc);
-                      continue;
-                  }
-  
-                  // เช็คเครื่องหมายสะบัด ' หรือ ''
-                  let sabatClass = "";
-                  if (char === "'") {
-                      if (chars[i + 1] === "'") {
-                          sabatClass = "sabat2"; // ''
-                          i++; // ข้าม ' ตัวที่สอง
-                      } else {
-                          sabatClass = "sabat1"; // '
-                      }
-  
-                      // เลื่อน index ไปยังตัวโน้ตถัดไปที่โดนสะบัด
-                      if (i + 1 < chars.length) {
-                          i++;
-                          char = chars[i];
-                      }
-                  }
-  
-                  if (isFoundStartPoint && /[xดรมฟซลท-]/.test(char)) {
-                      const span = document.createElement("span");
-                      span.id = `note-${noteIdCounter++}`;
-                      
-                      if (!sabatClass && bracketLevel) {
-                          sabatClass = bracketLevel === 2 ? "sabat2" : "sabat1";
-                      }
-                      if (sabatClass) {
-                          span.className = sabatClass;
-                      }
-  
-                      // โน้ตสะบัด: รวมจุดเสียงสูง/ต่ำ (ํ ฺ) ที่ตามหลังไว้ใน span เดียวกัน
-                      // ให้จุดย่อขนาดและยกตำแหน่งไปพร้อมกับตัวโน้ต
-                      let text = char;
-                      if (sabatClass) {
-                          while (i + 1 < chars.length && /[ํฺ]/.test(chars[i + 1])) {
-                              text += chars[++i];
-                          }
-                      }
-
-                      span.textContent = text;
-                      td.appendChild(span);
-                  } else {
-                      td.appendChild(document.createTextNode(char));
-                  }
-              }
-  
-              // เพิ่ม class triplet ให้กับ td หากพบเครื่องหมาย } ในคอลัมน์นี้
-              if (isTriplet) {
-                  td.classList.add("triplet");
-              }
-  
-              tr.appendChild(td);
-          });
-  
-  
-          // =========================================
-          // เพิ่ม tr ลง table
-          // =========================================
-  
-          currentTable.appendChild(tr);
-  
-      });
-  
-  }
-  
-    //การปรับขนาดของฟอนต์ (แยกตัวโน้ตกับชื่อเพลง)
-    // input: ช่องตัวเลข · cssVar: ตัวแปร CSS · key: คีย์ localStorage · fallback(): ค่าเมื่อยังไม่เคยตั้ง
-    function setupSizeControl({ input, dec, inc, cssVar, key, fallback }) {
-      let saved = null;
-      try { saved = parseInt(localStorage.getItem(key)); } catch (e) {}
-
-      function apply(size) {
-        const min = parseInt(input.min), max = parseInt(input.max);
-        size = Math.min(max, Math.max(min, size));
-        document.documentElement.style.setProperty(cssVar, size + "px");
-        input.value = size;
-        try { localStorage.setItem(key, size); } catch (e) {}
-      }
-
-      inc.addEventListener("click", () => apply((parseInt(input.value) || fallback()) + 2));
-      dec.addEventListener("click", () => apply((parseInt(input.value) || fallback()) - 2));
-      input.addEventListener("change", () => {
-        const size = parseInt(input.value);
-        if (!isNaN(size)) apply(size);
-      });
-
-      if (saved) apply(saved);
-      else input.value = fallback();
-      return { isSaved: () => !!localStorage.getItem(key) };
-    }
-
-    const sizeInput = document.getElementById("sizeInput");
-    const titleSizeInput = document.getElementById("titleSizeInput");
-
-    // ขนาดตัวโน้ต
-    setupSizeControl({
-      input: sizeInput,
-      dec: document.getElementById("decreaseSize"),
-      inc: document.getElementById("increaseSize"),
-      cssVar: "--music-size",
-      key: "musicFontSize",
-      fallback: () => 12,
-    });
-
-    // ขนาดชื่อเพลง (ยังไม่เคยตั้ง = 1.6 เท่าของขนาดโน้ต เหมือนเดิม)
-    const titleSize = setupSizeControl({
-      input: titleSizeInput,
-      dec: document.getElementById("decreaseTitleSize"),
-      inc: document.getElementById("increaseTitleSize"),
-      cssVar: "--title-size",
-      key: "titleFontSize",
-      fallback: () => Math.round((parseInt(sizeInput.value) || 12) * 1.6),
-    });
-    // ถ้ายังไม่เคยตั้งขนาดชื่อเพลง ให้ตัวเลขตามขนาดโน้ตไปด้วย
-    const syncTitleDefault = () => {
-      if (!titleSize.isSaved()) titleSizeInput.value = Math.round((parseInt(sizeInput.value) || 12) * 1.6);
-    };
-    sizeInput.addEventListener("change", syncTitleDefault);
-    document.getElementById("decreaseSize").addEventListener("click", syncTitleDefault);
-    document.getElementById("increaseSize").addEventListener("click", syncTitleDefault);
 
 
     function loadSongKey() {
@@ -863,7 +564,8 @@ document.addEventListener("DOMContentLoaded", function () {
       let key = option.dataset.key || option.text.split("/")[0];
       //ลบคีย์เดิมออก
       let textarea = document.getElementById("thm");
-      let str = textarea.value.replace(/\((?!\d+\))[^)]*\)/g, "");
+      // (เว้นวงเล็บที่ขึ้นต้นด้วย # = ข้อมูลจัดหน้าของโหมดพิมพ์โน้ต)
+      let str = textarea.value.replace(/\((?!\d+\)|#)[^)]*\)/g, "");
     
       if (str.match(/\(\d+\)\([A-G][#b]?\)/)) {
         // ดำเนินการเปลี่ยนคีย์
@@ -952,7 +654,8 @@ function readFile(input) {
 }
 //Save file https://stackoverflow.com/a/30740104
 function saveTextAsFile() {
-  var textToWrite = document.getElementById("thm").value;
+  // thmFullText() = โน้ต + ข้อมูลแบบอักษร (#font ...) ที่ซ่อนจากช่องพิมพ์
+  var textToWrite = typeof thmFullText === "function" ? thmFullText() : document.getElementById("thm").value;
   var textFileAsBlob = new Blob([textToWrite], {
     type: "text/plain"
   });
@@ -992,16 +695,6 @@ function saveTextAsFile() {
     }
 }
 
-function showHistory() {
-  let h = document.getElementById('history-panel');
-
-  if (h.style.display === "none") {
-      h.style.display = "block"
-  } else {
-      h.style.display = "none"
-  }
-}
-
 // แสดงพาเนลธีม
 function themePanel() {
   let themePanel = document.getElementById('theme');
@@ -1034,8 +727,9 @@ document.addEventListener("DOMContentLoaded", updateSpaceButton);
 // ตั้งค่าจำนวนกลุ่มอักขระต่อชุด
 const SPACE_EVERY = 4;
 
-// อักขระที่ไม่นับ (นิคหิต, พินทุ และเครื่องหมายที่ไม่ใช่ตัวโน้ต ' >)
-const IGNORE_CHARS = new Set(["ํ", "ฺ", "'", ">", "[", "]"]);
+// อักขระที่ไม่นับ (นิคหิต, พินทุ, เครื่องหมายแปลงเสียง # b ♯ ♭ และเครื่องหมายที่ไม่ใช่ตัวโน้ต ' >)
+// # b ♯ ♭ ต่อท้ายโน้ตตัวก่อนหน้า (ไม่อยู่ใน PREFIX_CHARS) จึงไม่ถูกแยกไปกลุ่มถัดไป
+const IGNORE_CHARS = new Set(["ํ", "ฺ", "'", ">", "[", "]", "#", "b", "♯", "♭"]);
 
 // เครื่องหมายที่ "นำหน้า" โน้ต (สะบัด ', เริ่มเล่นที่ >) ต้องอยู่กลุ่มเดียวกับโน้ตตัวถัดไป
 // ส่วน ํ ฺ เป็นเครื่องหมายต่อท้ายโน้ตตัวก่อนหน้า
@@ -1060,6 +754,7 @@ function insertSpaceEvery4(text) {
         : text;
 
     const lines = melody.split("\n").map(line => {
+        if (/^\s*\/\//.test(line)) return line;   // บรรทัด //กลับต้น: ข้อความ ไม่จัดกลุ่ม
         // เอาช่องว่างเดิมออกก่อน
         const chars = [...segmenter.segment(
             line.replace(/\s/g, "")
