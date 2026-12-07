@@ -3988,7 +3988,11 @@
     modeButtons.forEach(b => b.addEventListener("click", () => setEditMode(b.dataset.mode)));
     let savedEditMode = "markup";
     try { savedEditMode = localStorage.getItem("editMode") || "markup"; } catch (e) {}
-    setEditMode(savedEditMode);
+    if (location.hash.length > 1) {
+      // เปิดเพลงจากลิงก์ (#โน้ต): แสดงหน้าพิมพ์โน้ตก่อนเสมอ โดยไม่เปลี่ยนโหมดที่ผู้ใช้ตั้งไว้สำหรับการเปิดครั้งถัดไป
+      setEditMode("wysiwyg");
+      try { localStorage.setItem("editMode", savedEditMode); } catch (e) {}
+    } else setEditMode(savedEditMode);
 
     let savedIconSet = "";
     try { savedIconSet = localStorage.getItem(ICON_STORE) || ""; } catch (e) {}
