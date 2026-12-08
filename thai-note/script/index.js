@@ -247,6 +247,8 @@ const thmNote = document.getElementById('thm');
 document.querySelectorAll("button").forEach(button => {
     button.addEventListener("click", function () {
         const value = this.value;
+        // คีย์บอร์ดบนจอในหน้าพิมพ์โน้ต: พิมพ์ลงช่องที่เคอร์เซอร์อยู่บนหน้า A4 (script/keyboard.js)
+        if (this.closest("#keyboard") && window.webKbInsert && window.webKbInsert(value)) return;
 
         // ตำแหน่ง caret
         const start = thmNote.selectionStart;
@@ -268,6 +270,7 @@ document.querySelectorAll("button").forEach(button => {
 });
 
 function keyboardDelete() {
+  if (window.webKbBackspace && window.webKbBackspace()) return;
   const start = thmNote.selectionStart;
   const end = thmNote.selectionEnd;
   const text = thmNote.value;
@@ -727,13 +730,13 @@ document.addEventListener("DOMContentLoaded", updateSpaceButton);
 // ตั้งค่าจำนวนกลุ่มอักขระต่อชุด
 const SPACE_EVERY = 4;
 
-// อักขระที่ไม่นับ (นิคหิต, พินทุ, เครื่องหมายแปลงเสียง # b ♯ ♭ และเครื่องหมายที่ไม่ใช่ตัวโน้ต ' >)
+// อักขระที่ไม่นับ (นิคหิต, พินทุ, เครื่องหมายแปลงเสียง # b ♯ ♭ และเครื่องหมายที่ไม่ใช่ตัวโน้ต ' > [ ] { })
 // # b ♯ ♭ ต่อท้ายโน้ตตัวก่อนหน้า (ไม่อยู่ใน PREFIX_CHARS) จึงไม่ถูกแยกไปกลุ่มถัดไป
-const IGNORE_CHARS = new Set(["ํ", "ฺ", "'", ">", "[", "]", "#", "b", "♯", "♭"]);
+const IGNORE_CHARS = new Set(["ํ", "ฺ", "'", ">", "[", "]", "{", "}", "#", "b", "♯", "♭"]);
 
-// เครื่องหมายที่ "นำหน้า" โน้ต (สะบัด ', เริ่มเล่นที่ >) ต้องอยู่กลุ่มเดียวกับโน้ตตัวถัดไป
-// ส่วน ํ ฺ เป็นเครื่องหมายต่อท้ายโน้ตตัวก่อนหน้า
-const PREFIX_CHARS = new Set(["'", ">", "["]);
+// เครื่องหมายที่ "นำหน้า" โน้ต (สะบัด ' [, เริ่มเล่นที่ >, วงเล็บเปิด {) ต้องอยู่กลุ่มเดียวกับโน้ตตัวถัดไป
+// ส่วน ํ ฺ ] } เป็นเครื่องหมายต่อท้ายโน้ตตัวก่อนหน้า
+const PREFIX_CHARS = new Set(["'", ">", "[", "{"]);
 
 // ใช้แบ่งข้อความตามกลุ่มอักขระ เช่น ก่ เป็นหนึ่งกลุ่ม
 const segmenter = new Intl.Segmenter("th", {
@@ -767,6 +770,7 @@ function insertSpaceEvery4(text) {
         let nextWeight = 1;
         // สะบัดแบบกลุ่ม: ภายใน [ ] โน้ตหนักตัวละ 0.5, ภายใน [[ ]] ตัวละ 0.25
         let bracketScale = 1;
+        let joinNext = false;   // เพิ่งผ่าน }
 
         for (const char of chars) {
             if (char === "[") bracketScale /= 2;
@@ -777,18 +781,23 @@ function insertSpaceEvery4(text) {
 
             // ครบกลุ่มแล้ว: เว้นวรรคก่อนโน้ตตัวถัดไป หรือก่อนเครื่องหมายนำหน้าของมัน
             // เช่น ดรมฟ'ซลทด → "ดรมฟ 'ซลทด" (' อยู่กับ ซ ที่ถูกสะบัด)
-            if (count >= SPACE_EVERY && (!ignored || prefix)) {
+            // หลัง } : โน้ตตัวถัดไป 1 ตัวยังอยู่ห้องเดิม (ไม่เว้นวรรคก่อนมัน)
+            if (count >= SPACE_EVERY && (!ignored || prefix) && !joinNext) {
                 result += " ";
                 count = 0;
             }
 
             result += char;
 
-            if (char === "'") {
+            // } = จบห้องหลังโน้ตตัวถัดไป 1 ตัว: โน้ตตัวที่ 2 หลัง } ขึ้นกลุ่มใหม่ (รม}รม → รม}ร ม)
+            if (char === "}") {
+                joinNext = true;
+            } else if (char === "'") {
                 nextWeight /= 2;            // ' ลดเหลือครึ่ง, '' เหลือหนึ่งในสี่
             } else if (!ignored) {
                 count += nextWeight * bracketScale; // อักขระที่ไม่นับ: ไม่เพิ่มตัวนับ
                 nextWeight = 1;
+                if (joinNext) { joinNext = false; count = SPACE_EVERY; }
             }
         }
 
@@ -907,6 +916,6 @@ function keyboardInputPlay(button) {
   console.log(rtttlSong);
 
   // เล่นเสียงด้วย rtttlPlay ที่มีอยู่แล้ว
-  rtttlPlay.play(rtttlSong);
+  rtttlPlay.play(rtttlSong, { preview: true });   // ไม่ไฮไลต์โน้ตตัวแรกของเพลง
 }
 

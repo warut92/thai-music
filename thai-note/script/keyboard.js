@@ -90,10 +90,12 @@
     keepCaretVisible();
   }
   function insertText(text) {
+    if (webKbInsert(text)) return;
     thmNote.setRangeText(text, thmNote.selectionStart, thmNote.selectionEnd, "end");
     changed();
   }
   function backspace() {
+    if (webKbBackspace()) return;
     const s = thmNote.selectionStart, e = thmNote.selectionEnd;
     if (s !== e) thmNote.setRangeText("", s, e, "end");
     else if (s > 0) {
@@ -261,16 +263,150 @@
   if ("ResizeObserver" in window) new ResizeObserver(syncOpen).observe(kb);
 
   // ---------- อุปกรณ์สัมผัส: ไม่ให้คีย์บอร์ดของระบบปรากฏ ----------
+  // ทั้งช่อง Markup (#thm) และทุกช่องบนหน้าพิมพ์โน้ต (ชื่อเพลง ข้อความ ช่องพิมพ์โน้ต ป้าย ช่องในตารางโน้ต)
+  const pane = document.getElementById("wysiwygPane");
+  const noSysKb = el => {
+    if (touch.matches) el.setAttribute("inputmode", "none");
+    else el.removeAttribute("inputmode");
+  };
   function syncInputMode() {
-    if (touch.matches) thmNote.setAttribute("inputmode", "none");
-    else thmNote.removeAttribute("inputmode");
+    noSysKb(thmNote);
+    if (pane) pane.querySelectorAll("[contenteditable]").forEach(noSysKb);
   }
   touch.addEventListener("change", syncInputMode);
   syncInputMode();
+  // ช่องที่สร้างใหม่ภายหลัง (ตารางโน้ตวาดใหม่ทุกครั้งที่แก้, ป้ายท่อน, กล่องข้อความ)
+  if (pane) new MutationObserver(muts => {
+    if (!touch.matches) return;
+    muts.forEach(m => m.addedNodes.forEach(n => {
+      if (n.nodeType !== 1) return;
+      if (n.isContentEditable || n.hasAttribute("contenteditable")) noSysKb(n);
+      n.querySelectorAll && n.querySelectorAll("[contenteditable]").forEach(noSysKb);
+    }));
+  }).observe(pane, { childList: true, subtree: true });
+
   // แตะช่องพิมพ์ → เปิดคีย์บอร์ดบนจอ
   const openOnTouch = () => { if (touch.matches && !isOpen()) kb.style.display = "block"; };
   thmNote.addEventListener("focus", openOnTouch);
   thmNote.addEventListener("pointerup", openOnTouch);
+
+  // ---------- หน้าพิมพ์โน้ต: คีย์บอร์ดบนจอพิมพ์ลงช่องที่เคอร์เซอร์อยู่ (ไม่ใช่ #thm) ----------
+  // ช่องโน้ต/ตารางโน้ต ใช้ผังโน้ต · ช่องข้อความ (ชื่อเพลง ผู้ประพันธ์ ป้าย) สลับเป็นผังไทยให้เอง
+  let editTarget = null, editRange = null, autoThai = false;
+  const editableOf = el => el && el.closest && el.closest("#wysiwygPane [contenteditable]");
+  const isNoteField = el => !!el && (el.dataset.part === "notes" ||
+    !!(el._g && (el._g.type === "cell" || el._g.type === "ghost" || el._g.type === "newline")));
+  document.addEventListener("focusin", e => {
+    const el = editableOf(e.target);
+    if (el) {
+      editTarget = el;
+      if (touch.matches) {
+        openOnTouch();
+        if (isNoteField(el)) { if (autoThai && current === "thai") setLayout("note"); autoThai = false; }
+        else if (current === "note") { setLayout("thai"); autoThai = true; }
+      }
+    } else if (!kb.contains(e.target)) editTarget = null;
+  });
+  if (pane) {
+    // กันไว้อีกชั้น: ตั้ง inputmode ก่อนช่องได้โฟกัส (ก่อนระบบตัดสินใจเปิดคีย์บอร์ด)
+    pane.addEventListener("pointerdown", e => { const el = editableOf(e.target); if (el) noSysKb(el); }, true);
+    pane.addEventListener("pointerup", e => { if (editableOf(e.target)) openOnTouch(); });
+  }
+  document.addEventListener("selectionchange", () => {
+    const sel = getSelection();
+    if (editTarget && sel.rangeCount && editTarget.contains(sel.anchorNode)) editRange = sel.getRangeAt(0).cloneRange();
+    queueRevealCaret();
+  });
+
+  // ---------- หน้าพิมพ์โน้ต: บรรทัดที่กำลังแก้ไขต้องอยู่เหนือคีย์บอร์ดบนจอเสมอ (ไม่ถูกบัง) ----------
+  // เลื่อนหน้าให้บรรทัดของเคอร์เซอร์อยู่ระหว่างแถบด้านบน (แถบเครื่องมือ/แถบส่วนหน้า A4) กับขอบบนคีย์บอร์ด
+  let revealQueued = false;
+  function queueRevealCaret() {
+    if (revealQueued) return;
+    revealQueued = true;
+    requestAnimationFrame(() => { revealQueued = false; revealCaret(); });
+  }
+  function caretRect(t) {
+    const sel = getSelection();
+    if (sel.rangeCount && t.contains(sel.focusNode)) {
+      const r = sel.getRangeAt(0).cloneRange();
+      r.collapse(false);
+      const rects = r.getClientRects();
+      if (rects.length && rects[rects.length - 1].height) return rects[rects.length - 1];
+      const n = sel.focusNode.nodeType === 1 ? sel.focusNode : sel.focusNode.parentElement;
+      if (n && n !== t && t.contains(n)) { const b = n.getBoundingClientRect(); if (b.height) return b; }
+    }
+    // ห้องโน้ตในตาราง / ช่องว่าง: ใช้กรอบของช่อง (ช่องพิมพ์โน้ตหลายบรรทัด: ใช้ขอบบนของช่อง)
+    const b = t.getBoundingClientRect();
+    return b.height > 80 ? { top: b.top, bottom: b.top + 40 } : b;
+  }
+  function scrollerOf(el) {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const oy = getComputedStyle(p).overflowY;
+      if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight + 1) return p;
+    }
+    return null;
+  }
+  function revealCaret() {
+    if (!isOpen() || document.body.dataset.present) return;
+    const t = webKbTarget();
+    if (!t || document.activeElement !== t) return;
+    const c = caretRect(t);
+    const kbTop = kb.getBoundingClientRect().top;
+    let top = 0;   // ขอบล่างของแถบที่ลอยอยู่ด้านบน
+    document.querySelectorAll(".appbar, #a4PartsBar").forEach(el => {
+      const r = el.getBoundingClientRect();
+      const pos = getComputedStyle(el).position;
+      if ((pos === "fixed" || pos === "sticky") && r.height && r.top <= 1 + top && r.bottom < innerHeight / 2) top = Math.max(top, r.bottom);
+    });
+    const gap = 12;
+    let dy = 0;
+    if (c.bottom > kbTop - gap) dy = c.bottom - (kbTop - gap);
+    else if (c.top < top + gap) dy = c.top - (top + gap);
+    if (Math.abs(dy) < 1) return;
+    const sc = scrollerOf(t);
+    if (sc) sc.scrollTop += dy; else window.scrollBy(0, dy);
+  }
+  document.addEventListener("input", e => { if (editableOf(e.target)) queueRevealCaret(); });
+  // เปิดคีย์บอร์ดแล้ว (ความสูงเปลี่ยน): เลื่อนบรรทัดที่แก้อยู่ขึ้นมาเหนือคีย์บอร์ด
+  new MutationObserver(() => setTimeout(queueRevealCaret, 30)).observe(kb, { attributes: true, attributeFilter: ["style"] });
+  if (window.ResizeObserver) new ResizeObserver(() => queueRevealCaret()).observe(kb);
+  // ช่องที่จะพิมพ์ลง (null = พิมพ์ลง #thm แบบเดิม)
+  function webKbTarget() {
+    const b = document.body.dataset;
+    if (b.editMode !== "wysiwyg" || b.present) return null;
+    let t = editTarget && editTarget.isConnected ? editTarget : editableOf(document.activeElement);
+    return t || null;
+  }
+  function focusTarget(t) {
+    if (document.activeElement !== t) t.focus({ preventScroll: true });
+    const sel = getSelection();
+    if (editRange && t.contains(editRange.startContainer) && !(sel.rangeCount && t.contains(sel.anchorNode))) {
+      sel.removeAllRanges();
+      sel.addRange(editRange);
+    }
+  }
+  // ส่งปุ่มกด (Enter / Backspace) ให้ตัวจัดการของช่องนั้นก่อน เช่น ตารางโน้ตขึ้นบรรทัด/รวมช่องเอง
+  const sendKey = (t, key) => t.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true }));
+  function webKbInsert(text) {
+    const t = webKbTarget();
+    if (!t) return false;
+    focusTarget(t);
+    if (text === "\n") {
+      if (sendKey(t, "Enter")) document.execCommand("insertText", false, "\n");
+    } else if (window.insertNoteText) window.insertNoteText(t, text);   // ใส่ ' '' ตามค่าโน้ตที่เลือก
+    else document.execCommand("insertText", false, text);
+    return true;
+  }
+  function webKbBackspace() {
+    const t = webKbTarget();
+    if (!t) return false;
+    focusTarget(t);
+    if (sendKey(t, "Backspace")) document.execCommand("delete");
+    return true;
+  }
+  window.webKbInsert = webKbInsert;
+  window.webKbBackspace = webKbBackspace;
 
   let saved = "note";
   try { saved = localStorage.getItem(STORE_KEY) || "note"; } catch (e) {}

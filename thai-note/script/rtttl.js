@@ -240,7 +240,8 @@ var rtttlPlay = (function () {
     tempoScale = baseBpm / bpm;
   }
 
-  function play(rtttl) {
+  // opts.preview = เสียงตัวอย่าง (กดคีย์บอร์ดบนจอ): ไม่ไฮไลต์โน้ตในเพลง
+  function play(rtttl, opts) {
     try {
       stop();
       shouldStop = false;
@@ -262,7 +263,8 @@ var rtttlPlay = (function () {
         nextIndex: 0,                       // โน้ตถัดไปที่จะจัดคิว
         nextTime: 0,
         nextNoteId: 1,                      // ลำดับจังหวะย่อย (id ของ note-N)
-        timeline: []
+        timeline: [],
+        preview: !!(opts && opts.preview)
       };
 
       var start = function () {
@@ -432,12 +434,12 @@ var rtttlPlay = (function () {
     }
 
     if (activeItem) {
-      highlightStep(activeItem.noteIndex);
+      if (!p.preview) highlightStep(activeItem.noteIndex);
     } else if (p.nextIndex >= p.melody.length &&
                (timeline.length === 0 || now >= timeline[timeline.length - 1].endTime)) {
       clearHighlight();
       var statusElem = document.getElementById('status');
-      if (statusElem) statusElem.innerHTML = ": จบเพลง";
+      if (statusElem && !p.preview) statusElem.innerHTML = ": จบเพลง";
       return;
     }
 
