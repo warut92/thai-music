@@ -9,7 +9,14 @@
 var Soundfont = (function () {
   var BASE = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
   // ring = true: เสียงตี/ดีด ปล่อยให้เสียงค้างหลังจบโน้ตได้อีกเล็กน้อย, false: เสียงเป่า หยุดตามความยาวโน้ต
+  // font = ไฟล์เสียงที่ใช้ (ไม่ระบุ = ชื่อเดียวกับ key), octave = เลื่อนช่วงเสียงขึ้น/ลง (ทบ)
+  // เครื่องดนตรีไทย: ใช้เสียง GM ตามไฟล์ MIDI วงปี่พาทย์ (แขกบรเทศชั้นเดียว.mid) ยกเว้นกลองและฉิ่ง
   var INSTRUMENTS = {
+    thai_khlui: { label: 'ขลุ่ยเพียงออ', font: 'pan_flute', ring: false },
+    thai_ranat_ek: { label: 'ระนาดเอก', font: 'kalimba', ring: true },
+    thai_ranat_thum: { label: 'ระนาดทุ้ม', font: 'kalimba', ring: true, octave: -1 },
+    thai_khong_yai: { label: 'ฆ้องวงใหญ่', font: 'vibraphone', ring: true },
+    thai_khong_lek: { label: 'ฆ้องวงเล็ก', font: 'acoustic_grand_piano', ring: true, octave: 1 },
     xylophone: { label: 'Xylophone', ring: true },
     marimba: { label: 'Marimba', ring: true },
     flute: { label: 'Flute', ring: false },
@@ -29,6 +36,8 @@ var Soundfont = (function () {
 
   function isInstrument(name) { return Object.prototype.hasOwnProperty.call(INSTRUMENTS, name); }
   function info(name) { return INSTRUMENTS[name]; }
+  function fontOf(name) { return (INSTRUMENTS[name] && INSTRUMENTS[name].font) || name; }
+  function shift(name, freq) { var o = INSTRUMENTS[name] && INSTRUMENTS[name].octave; return o ? freq * Math.pow(2, o) : freq; }
   function midiOf(key) {
     var m = /^([A-G]b?)(-?\d+)$/.exec(key);
     return m ? (Number(m[2]) + 1) * 12 + NOTE_NAMES[m[1]] : null;
@@ -82,18 +91,26 @@ var Soundfont = (function () {
 
   // เตรียมเสียงของทุกความถี่ที่จะเล่น (freqs: ตัวเลข Hz)
   function prepare(name, freqs) {
-    return load(name).then(function (font) {
+    var fn = fontOf(name);
+    return load(fn).then(function (font) {
       var need = {};
-      (freqs || []).forEach(function (f) { if (f > 0) need[plan(f).midi] = true; });
-      return Promise.all(Object.keys(need).map(function (m) { return decode(name, font, Number(m)); }));
+      (freqs || []).forEach(function (f) { if (f > 0) need[plan(shift(name, f)).midi] = true; });
+      return Promise.all(Object.keys(need).map(function (m) { return decode(fn, font, Number(m)); }));
     });
   }
 
   // AudioBuffer ที่ถอดรหัสแล้ว (null = ยังไม่พร้อม)
+  // ยังไม่มีไฟล์ของโน้ตนี้ (เช่น เพิ่งเปลี่ยนคีย์ขณะเล่น กำลังโหลด): ใช้ไฟล์ที่ใกล้ที่สุดที่มีอยู่ ปรับอัตราเร็วแทนชั่วคราว
   function sample(name, freq) {
-    var p = plan(freq);
-    var buf = buffers[name] && buffers[name][p.midi];
-    return buf ? { buffer: buf, rate: p.rate } : null;
+    var f = shift(name, freq), p = plan(f), fn = fontOf(name);
+    var have = buffers[fn];
+    if (!have) return null;
+    if (have[p.midi]) return { buffer: have[p.midi], rate: p.rate };
+    for (var d = 1; d <= 127; d++) {
+      var m = have[p.midi - d] ? p.midi - d : have[p.midi + d] ? p.midi + d : null;
+      if (m !== null) return { buffer: have[m], rate: f / midiFreq(m) };
+    }
+    return null;
   }
 
   return {
@@ -101,7 +118,7 @@ var Soundfont = (function () {
     RING_TIME: RING_TIME,
     isInstrument: isInstrument,
     info: info,
-    load: load,
+    load: function (name) { return load(fontOf(name)); },
     prepare: prepare,
     sample: sample,
     plan: plan

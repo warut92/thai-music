@@ -267,6 +267,82 @@
     body[data-edit-mode="wysiwyg"] .sheet-scroll.overflow { overflow-x: auto; padding-bottom: 24px; }
     body[data-edit-mode="wysiwyg"] .sheet { max-width: none; margin: 0 auto; zoom: var(--a4-zoom, 1); }
     .a4-zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+    .a4-grid-pad { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .a4-grid-pad[hidden] { display: none; }
+    .a4-grid-pad input { width: 90px; }
+    .a4-grid-pad output { min-width: 2.2em; font-variant-numeric: tabular-nums; color: var(--muted); }
+    /* ===== หน้าเครื่องประกอบจังหวะ (ฉิ่ง / กลองแขก): กระดาษอีกแผ่นซ้อนบนหน้าพิมพ์โน้ต =====
+       แผ่นที่อยู่หลังโผล่ขอบบน (--rh-peek) คลิก/แตะที่ขอบนั้นเพื่อสลับแผ่น */
+    :root { --rh-peek: 34px; --rh-dx: 14px; }
+    body[data-edit-mode="wysiwyg"] .sheet-scroll { isolation: isolate; }   /* แผ่นหลัง (z-index -1) ไม่จมหลังพื้นหลังหน้า */
+    .rhythm-sheet { display: none; }
+    body[data-edit-mode="wysiwyg"]:not([data-present]) .sheet.rhythm-open { margin-top: var(--rh-peek); margin-bottom: var(--rh-peek); }
+    body[data-edit-mode="wysiwyg"]:not([data-present]) .sheet.rhythm-front { transform: translateX(var(--rh-dx)); }   /* แผ่นโน้ตเพลงอยู่หลัง: เยื้องขวา */
+    body[data-edit-mode="wysiwyg"]:not([data-present]) .rhythm-sheet:not([hidden]) {
+      display: block; position: absolute; z-index: -1;
+      left: -1px; right: -1px; top: -1px; min-height: calc(100% + 2px);
+      transform: translate(var(--rh-dx), calc(-1 * var(--rh-peek)));   /* แผ่นหลัง: โผล่ขอบบน + ขอบขวา */
+      transition: transform .18s ease, box-shadow .18s ease;
+      background: var(--paper); color: var(--ink, inherit);
+      border: 1px solid var(--line); border-radius: 4px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.12);
+      cursor: pointer;
+    }
+    body[data-edit-mode="wysiwyg"] .sheet.rhythm-front .rhythm-sheet { z-index: 6; transform: translate(calc(-1 * var(--rh-dx)), var(--rh-peek)); cursor: auto; }
+    body[data-edit-mode="wysiwyg"] .sheet:not(.rhythm-front) .rhythm-sheet:hover { box-shadow: 0 2px 6px rgba(0,0,0,.18), 0 10px 28px rgba(0,0,0,.16); }
+    body[data-edit-mode="wysiwyg"]:not([data-present]) .sheet.rhythm-front { cursor: pointer; }
+    body[data-edit-mode="wysiwyg"] .sheet.rhythm-front .rhythm-sheet * { cursor: auto; }
+    body[data-edit-mode="wysiwyg"] .sheet.rhythm-front .rhythm-sheet :is(button, td) { cursor: pointer; }
+    body[data-edit-mode="wysiwyg"] .sheet.rhythm-front .rhythm-sheet td { cursor: text; }
+    .a4-inst-menu {
+      position: fixed; z-index: 60; min-width: 220px; padding: 4px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+      box-shadow: 0 6px 20px rgba(0,0,0,.18);
+    }
+    .a4-inst-menu[hidden] { display: none; }
+    .a4-inst-menu button {
+      display: grid; grid-template-columns: 1.2em 1fr; gap: 0 6px; width: 100%; text-align: left;
+      padding: 6px 8px; border: 0; background: none; border-radius: 4px; font-size: 13px; cursor: pointer;
+    }
+    .a4-inst-menu button:hover, .a4-inst-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+    .a4-inst-menu .chk { grid-row: span 2; color: var(--accent); }
+    .a4-inst-menu small { color: var(--muted); font-size: 11.5px; }
+    .rhythm-tab {
+      height: var(--rh-peek); box-sizing: border-box; display: flex; align-items: center; gap: 8px;
+      padding: 0 8px 0 14px; font-weight: 600; font-size: 14px;
+      border-bottom: 1px solid var(--line); user-select: none;
+    }
+    .rhythm-tab span { flex: 1; }
+    .rhythm-close { padding: 0 8px; font-size: 13px; line-height: 1.6; }
+    /* แผ่นโน้ตเพลงอยู่หลัง: ป้ายที่ขอบบนที่โผล่ */
+    body[data-edit-mode="wysiwyg"]:not([data-present]) .sheet.rhythm-front::before {
+      content: "โน้ตเพลง"; position: absolute; z-index: 5; left: 0; right: 0; top: 0;
+      height: var(--rh-peek); box-sizing: border-box; display: flex; align-items: center; padding: 0 14px;
+      font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer;
+    }
+    .rhythm-page { padding: 14mm 12mm 18mm; }
+    .rhythm-title { margin: 0 0 4px; text-align: center; font-size: 22px; font-family: var(--title-font, var(--font-bold)); }
+    .rhythm-help { margin: 0 0 14px; text-align: center; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+    .rhythm-empty { text-align: center; color: var(--muted); padding: 40px 0; }
+    .rhythm-line { overflow-x: auto; margin-bottom: 12px; }
+    .rhythm-no { font-size: 12px; color: var(--muted); margin: 0 0 2px; }
+    .rhythm-line table { border-collapse: collapse; font-family: var(--mono, monospace); font-size: 18px; line-height: 1.6; }
+    .rhythm-line th {
+      font: 600 13px var(--text-font, var(--font-normal)); text-align: right; white-space: nowrap;
+      padding: 0 8px 0 0; vertical-align: middle; color: var(--muted);
+    }
+    .rhythm-line td {
+      min-width: calc(4ch + 2 * var(--grid-pad, 6px) + 2px); padding: 1px var(--grid-pad, 6px);
+      border: 1px solid var(--line-strong); text-align: center; white-space: pre; outline: none; cursor: text;
+    }
+    .rhythm-line tr.r-ching td { border-bottom-width: 2px; }   /* แยกฉิ่งกับกลองแขก */
+    .rhythm-line td:empty::before { content: "----"; color: var(--muted); opacity: .45; }
+    .rhythm-line td:focus { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
+    .rhythm-line td.rh-sel { background: color-mix(in srgb, var(--accent) 28%, var(--paper)); }
+    .rhythm-line td.rh-sel::selection { background: transparent; }
+    .rhythm-play { padding: 0 10px; font-size: 13px; line-height: 1.6; white-space: nowrap; }
+    @media print { .rhythm-sheet { display: none !important; } .sheet::before { content: none !important; } }
+
     .a4-zoom button { min-width: 26px; padding: 1px 6px; font-size: 13px; line-height: 1.3; }
     .a4-zoom .a4-zoom-val { min-width: 52px; font-variant-numeric: tabular-nums; }
     @media print {
@@ -479,7 +555,8 @@
     .a4-grid table { border-collapse: collapse; margin: 2px 0; }
     .a4-grid td {
       position: relative;
-      min-width: calc(4ch + 14px); padding: 1px 6px;   /* 4 จังหวะพอดีห้อง (สะบัดกว้างตามจังหวะ) */
+      /* 4 จังหวะพอดีห้อง (สะบัดกว้างตามจังหวะ) · --grid-pad = ระยะห่างซ้าย-ขวาในห้อง (ปรับที่แถบส่วนบนหน้า) */
+      min-width: calc(4ch + 2 * var(--grid-pad, 6px) + 2px); padding: 1px var(--grid-pad, 6px);
       border: 1px solid var(--line-strong);
       white-space: pre; text-align: center;
       outline: none; cursor: text;
@@ -1259,7 +1336,7 @@
 
       <div class="transport">
         <button class="playBtn"
-          onclick="checkMultipleLine();convert();rtttlPlay.play(document.querySelector('.rtttl').value)"><img class="ic" src="icons/lc_runbasic.svg" alt="">เล่น</button>
+          onclick="playSong()"><img class="ic" src="icons/lc_runbasic.svg" alt="">เล่น</button>
         <button type="button" onclick="rtttlPlay.stop();rtttlPlay.stop()"><img class="ic" src="icons/lc_basicstop.svg" alt="">หยุด</button>
         <div class="tempo">
           <label for="tempoInput">♩ =</label>
@@ -1530,8 +1607,8 @@
           <select id="key" onchange="changeKeyText()">
             <!-- data-key = ข้อความที่ใส่ลงในโน้ตเป็น (คีย์) · value = ระดับเสียงที่ rtttl.js ใช้ -->
             <optgroup label="ดนตรีไทย">
-              <option value="12" data-key="เครื่องสาย">เครื่องสาย (กรมศิลป์)</option>
-              <option value="13" data-key="ปี่พาทย์">ปี่พาทย์ (กรมศิลป์)</option>
+              <option value="12" data-key="เครื่องสาย">เครื่องสาย/มโหรี (กรมศิลปากร)</option>
+              <option value="13" data-key="ปี่พาทย์">ปี่พาทย์ (กรมศิลปากร)</option>
             </optgroup>
             <optgroup label="สากล">
               <option value="2" data-key="C">C</option>
@@ -1571,6 +1648,11 @@
           <option value="square">Square</option>
           <option value="sawtooth">Sawtooth</option>
           <option value="triangle">Triangle</option>
+          <option value="thai_khlui">ขลุ่ยเพียงออ</option>
+          <option value="thai_ranat_ek">ระนาดเอก</option>
+          <option value="thai_ranat_thum">ระนาดทุ้ม</option>
+          <option value="thai_khong_yai">ฆ้องวงใหญ่</option>
+          <option value="thai_khong_lek">ฆ้องวงเล็ก</option>
           <option value="xylophone">Xylophone</option>
           <option value="marimba">Marimba</option>
           <option value="flute">Flute</option>
@@ -1617,12 +1699,21 @@
           <span>เครื่องดนตรี</span>
           <select id="instrument" title="เสียงเครื่องดนตรีจริง (ต้องต่ออินเทอร์เน็ตครั้งแรก)">
             <option value="">— ไม่ใช้ (ใช้คลื่นเสียง) —</option>
-            <option value="xylophone">Xylophone</option>
-            <option value="marimba">Marimba</option>
-            <option value="flute">Flute</option>
-            <option value="koto">Koto</option>
-            <option value="acoustic_grand_piano">Piano</option>
-            <option value="clarinet">Clarinet</option>
+            <optgroup label="เครื่องดนตรีไทย">
+              <option value="thai_khlui">ขลุ่ยเพียงออ</option>
+              <option value="thai_ranat_ek">ระนาดเอก</option>
+              <option value="thai_ranat_thum">ระนาดทุ้ม</option>
+              <option value="thai_khong_yai">ฆ้องวงใหญ่</option>
+              <option value="thai_khong_lek">ฆ้องวงเล็ก</option>
+            </optgroup>
+            <optgroup label="เครื่องดนตรีสากล">
+              <option value="xylophone">Xylophone</option>
+              <option value="marimba">Marimba</option>
+              <option value="flute">Flute</option>
+              <option value="koto">Koto</option>
+              <option value="acoustic_grand_piano">Piano</option>
+              <option value="clarinet">Clarinet</option>
+            </optgroup>
           </select>
         </div>
       </div>
@@ -1727,7 +1818,7 @@
     <span><span class="dot"></span>สถานะ<span id="status">: พร้อม</span></span>
     <span id="autosaveLabel">บันทึกอัตโนมัติทุก 10 วินาที</span>
     <span class="links">
-      <a href="./about.html#log" id="aboutLink" aria-haspopup="dialog">ⓘ เกี่ยวกับ v. 0.025.0 [26-12-07]</a>
+      <a href="./about.html#log" id="aboutLink" aria-haspopup="dialog">ⓘ เกี่ยวกับ v. 0.025.1 [26-12-08]</a>
       <a href="http://music.warut.net" target="_blank">↪︎ music.warut.net</a>
     </span>
   </footer>
@@ -1745,7 +1836,7 @@
       <img src="icon.png" alt="">
       <div>
         <h2 id="aboutTitle">ดรมฟ Online</h2>
-        <p>เขียน/เล่นโน้ตดนตรีไทยออนไลน์ · v. 0.025.0 [26-12-07]</p>
+        <p>เขียน/เล่นโน้ตดนตรีไทยออนไลน์ · v. 0.025.1 [26-12-08]</p>
       </div>
       <button type="button" class="about-close" title="ปิด (Esc)" aria-label="ปิด">✕</button>
     </header>
@@ -2079,6 +2170,21 @@
         const gt2 = text.indexOf(">", start);
         if (gt2 >= 0 && gt2 < end) end = gt2;
       }
+      // โน้ต 2 บรรทัด (ทางฆ้องวงใหญ่ ฯลฯ): map = แนวบน (บรรทัดโน้ตที่ 1, 3, 5, …), map.lower = แนวล่าง (2, 4, 6, …) (ไม่ใช้ ">")
+      if (window.twoLineTang && twoLineTang(text)) {
+        map.lower = [];
+        let pos = colon + 1, k = 0;
+        const stop = text.indexOf(":", pos);
+        text.slice(pos, stop < 0 ? text.length : stop).split("\n").forEach(line => {
+          if (isNoteLine(line)) scanNotes(text, pos, pos + line.length, k++ % 2 === 0 ? map : map.lower);
+          pos += line.length + 1;
+        });
+        return map;
+      }
+      scanNotes(text, start, end, map);
+      return map;
+    }
+    function scanNotes(text, start, end, map) {
       let depth = 0;
       for (let i = start; i < end; i++) {
         const c = text[i];
@@ -2120,39 +2226,52 @@
       if (window.a4ShowPlaying) a4ShowPlaying(null);
     }
 
-    function showPlayMark(noteIndex) {
+    // indexes = ลำดับจังหวะย่อยของแต่ละแนว [แนวบน, แนวล่าง] (null = แนวนั้นไม่มีโน้ตเล่นอยู่)
+    function playRanges(indexes) {
+      const text = thmEl.value;
+      if (noteMapText !== text) { noteMap = buildNoteMap(text); noteMapText = text; }
+      const maps = [noteMap, noteMap.lower || []];
+      return indexes.map((n, v) => n != null && maps[v] ? maps[v][n - 1] : null).filter(Boolean);
+    }
+    function showPlayMark(indexes) {
+      const ranges = playRanges(indexes);
       // โหมดพิมพ์โน้ต: ไฮไลต์ในหน้า A4 (ตำแหน่งใน #thm แปลงเป็นตำแหน่งในช่องพิมพ์โน้ต)
       if (document.body.dataset.editMode === "wysiwyg" && window.a4ShowPlaying) {
-        const text = thmEl.value;
-        if (noteMapText !== text) { noteMap = buildNoteMap(text); noteMapText = text; }
-        a4ShowPlaying(noteMap[noteIndex - 1] || null);
+        a4ShowPlaying(ranges.length ? ranges : null);
         return;
       }
       // แสดงเฉพาะเมื่ออยู่หน้าพิมพ์โน้ต (ไม่ใช่ตารางโน้ต)
-      if (thmEl.offsetParent === null) { clearPlayMark(); return; }
+      if (thmEl.offsetParent === null || !ranges.length) { clearPlayMark(); return; }
       const text = thmEl.value;
-      if (noteMapText !== text) { noteMap = buildNoteMap(text); noteMapText = text; }
-      const range = noteMap[noteIndex - 1];
-      if (!range) { clearPlayMark(); return; }
+      ranges.sort((x, y) => x[0] - y[0]);
 
       syncBackdropBox();
-      const mark = document.createElement("mark");
-      mark.textContent = text.slice(range[0], range[1]);
+      const parts = [], marks = [];
+      let at = 0;
+      ranges.forEach(([s, e]) => {
+        if (s < at) return;   // ซ้อนกัน (ไม่ควรเกิด)
+        const mark = document.createElement("mark");
+        mark.textContent = text.slice(s, e);
+        parts.push(text.slice(at, s), mark);
+        marks.push(mark);
+        at = e;
+      });
       // zero-width space ท้ายสุดกันบรรทัดว่างสุดท้ายหายไป ให้ความสูงตรงกับ textarea
-      thmBackdrop.replaceChildren(text.slice(0, range[0]), mark, text.slice(range[1]) + "​");
+      thmBackdrop.replaceChildren(...parts, text.slice(at) + "\u200b");
       thmBackdrop.scrollTop = thmEl.scrollTop;
 
-      // เลื่อนหน้าให้เห็นโน้ตที่กำลังเล่น
-      const r = mark.getBoundingClientRect();
+      // เลื่อนหน้าให้เห็นโน้ตที่กำลังเล่น (ทุกแนว)
+      const top = marks[0].getBoundingClientRect().top, bottom = marks[marks.length - 1].getBoundingClientRect().bottom;
       const bottomLimit = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--statusbar-h")) || 32) - 16;
       const topLimit = (document.querySelector(".appbar")?.getBoundingClientRect().bottom || 0) + 16;
-      if (r.bottom > bottomLimit) window.scrollBy({ top: r.bottom - bottomLimit + 40, behavior: "smooth" });
-      else if (r.top < topLimit) window.scrollBy({ top: r.top - topLimit - 40, behavior: "smooth" });
+      if (bottom > bottomLimit) window.scrollBy({ top: bottom - bottomLimit + 40, behavior: "smooth" });
+      else if (top < topLimit) window.scrollBy({ top: top - topLimit - 40, behavior: "smooth" });
     }
 
     document.addEventListener("rtttl:note", e => {
-      const i = e.detail.noteIndex;
-      if (i == null) clearPlayMark(); else showPlayMark(i);
+      const d = e.detail;
+      const all = d.noteIndexes || [d.noteIndex];
+      if (all.every(i => i == null)) clearPlayMark(); else showPlayMark(all);
     });
     // แก้ไขโน้ตระหว่างเล่น: ตำแหน่งเดิมใช้ไม่ได้แล้ว ล้างไฮไลต์จนกว่าจะถึงโน้ตถัดไป
     thmEl.addEventListener("input", clearPlayMark);
@@ -2289,8 +2408,10 @@
     const metaEnc = s => s.replace(/[%():\r\n]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
     const metaDec = s => s.replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
+    // โน้ตเครื่องประกอบจังหวะ (#rhythm ...) ค่าที่ถอดรหัสแล้ว: แก้ในหน้าเครื่องประกอบจังหวะ เก็บต่อในหัวเพลง
+    let a4Rhythm = "";
     function parseHeader(header) {
-      const meta = { pos: {}, composer: "", texts: [] };
+      const meta = { pos: {}, composer: "", texts: [], rhythm: "" };
       const title = header.replace(/\(#(\w+) ?([^)]*)\)/g, (_, key, val) => {
         let m;
         if (key === "pos") {
@@ -2300,6 +2421,8 @@
           });
         } else if (key === "composer") {
           meta.composer = metaDec(val);
+        } else if (key === "rhythm") {
+          meta.rhythm = metaDec(val);
         } else if ((m = key.match(/^text(\d*)$/))) {
           meta.texts[m[1] ? +m[1] - 1 : 0] = metaDec(val);
         }
@@ -2326,6 +2449,7 @@
         const v = fieldText(t.field).replace(/\s+$/, "");
         parts.push(v ? `(#${textKey(i)} ${metaEnc(v)})` : `(#${textKey(i)})`);
       });
+      if (a4Rhythm.replace(/[\s|]/g, "")) parts.push(`(#rhythm ${metaEnc(a4Rhythm)})`);
       return parts.join("");
     }
 
@@ -2571,6 +2695,7 @@
       if (p.sep) a4Sep = p.sep;
       const h = parseHeader(p.header);
       a4Paren = h.paren;
+      a4Rhythm = h.meta.rhythm;
       a4One.title.field.innerText = h.title;
       a4One.composer.field.innerText = h.meta.composer;
       const nm = parseNotesRaw(p.notes);
@@ -2589,6 +2714,7 @@
       layoutA4();
       renderOverlays();
       if (a4GridOn && !gridCommitting) renderGrid();   // ตารางโน้ต: แหล่งข้อมูลเปลี่ยนจากที่อื่น
+      if (window.renderRhythm) renderRhythm();         // หน้าเครื่องประกอบจังหวะ (ถ้าเปิดอยู่)
     }
     function saveA4ToThm() {
       const title = fieldText(a4One.title.field).replace(/[:\n]/g, " ").trim() + a4Paren;
@@ -2628,7 +2754,7 @@
       const field = a4One.notes.field, grid = a4One.notes.block.querySelector(".a4-grid");
       const useGrid = a4GridOn && !!grid;
       const cs = getComputedStyle(useGrid ? grid : field);
-      const key = [useGrid, cs.fontFamily, cs.fontSize, cs.fontWeight, cs.letterSpacing].join("|");
+      const key = [useGrid, cs.fontFamily, cs.fontSize, cs.fontWeight, cs.letterSpacing, gridPadNow].join("|");
       if (eightCache.key !== key || !eightCache.px) {
         let probe;
         if (useGrid) {
@@ -2657,6 +2783,22 @@
       // ช่องพิมพ์โน้ต: ตัวอักษรเริ่มหลัง padding ซ้ายของช่อง → นับเผื่อทั้งสองข้างให้ตัวโน้ตอยู่กลางพอดี
       const pad = useGrid ? 0 : (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
       return (eightCache.px + 2 * pad) / k;
+    }
+    // ตารางโน้ต: ความกว้างของห้องที่มองเห็น (มม.) และระยะจากขอบซ้ายกล่องถึงห้องแรก · null = ไม่ได้เปิดตาราง/ยังไม่มีห้อง
+    function gridSpanMm(k) {
+      const block = a4One.notes.block, grid = block.querySelector(".a4-grid");
+      if (!a4GridOn || !grid || grid.hidden) return null;
+      const br = block.getBoundingClientRect();
+      const sc = (br.width / (block.offsetWidth || 1)) || 1;   // ซูม/ขนาดระบบ: px บนจอ → px ของ CSS
+      let left = Infinity, right = -Infinity;
+      grid.querySelectorAll("tr").forEach(tr => {
+        const cells = [...tr.cells].filter(td => !td.classList.contains("ghost"));
+        if (!cells.length) return;
+        left = Math.min(left, cells[0].getBoundingClientRect().left);
+        right = Math.max(right, cells[cells.length - 1].getBoundingClientRect().right);
+      });
+      if (!(right > left)) return null;
+      return { w: (right - left) / sc / k, off: (left - br.left) / sc / k };
     }
     function layoutA4() {
       if (a4Pane.hidden) return;
@@ -2695,11 +2837,13 @@
       if (compOnLine) flowY = Math.max(flowY, comp.p.y + comp.h + 3);   // โน้ตเริ่มใต้ผู้ประพันธ์
       // ช่องพิมพ์โน้ตขึ้นมาหนึ่งบรรทัด (ความสูงบรรทัดโน้ต) แต่ไม่ทับกล่องด้านบน (ห่างอย่างน้อย flowY)
       const noteLineMm = (parseFloat(getComputedStyle(a4One.notes.field).lineHeight) || 29) / k;
-      // ช่องพิมพ์โน้ต/ตารางโน้ต: ตำแหน่งเริ่มต้นชิดซ้าย โดยเว้นระยะให้บรรทัดโน้ตครบ 8 ห้องอยู่กึ่งกลางหน้าพอดี
+      // ช่องพิมพ์โน้ต: ตำแหน่งเริ่มต้นเว้นระยะให้บรรทัดโน้ตครบ 8 ห้องอยู่กึ่งกลางหน้าพอดี
+      // ตารางโน้ต: จัดกึ่งกลางตามความกว้างจริงของตาราง (ห้องที่เห็น ไม่นับช่องท้ายแถวที่มองไม่เห็น)
       // (ไม่น้อยกว่าขอบกระดาษ A4_MARGIN) · ลากย้ายแล้วใช้ตำแหน่งที่ย้าย
-      const w8 = eightRoomsMm(k);
+      const gw = gridSpanMm(k);
+      const w8 = gw ? 0 : eightRoomsMm(k);
       place(a4One.notes.block, () => ({
-        x: Math.max(A4_MARGIN, (A4W - w8) / 2),
+        x: gw ? Math.max(A4_MARGIN, (A4W - gw.w) / 2 - gw.off) : Math.max(A4_MARGIN, (A4W - w8) / 2),
         y: Math.max(29 - noteLineMm, flowY, flowY + 6 - noteLineMm),
       }));
       a4Pane.style.height = Math.max(A4H, bottom + 15) * k + "px";
@@ -2981,17 +3125,24 @@
     playingLayer.setAttribute("aria-hidden", "true");
     a4One.notes.block.insertBefore(playingLayer, notesField);
     // range = [เริ่ม, จบ) ตำแหน่งตัวอักษรใน #thm หรือ null = ล้าง
+    // range = [เริ่ม, จบ] หรือรายการหลายช่วง (โน้ต 2 บรรทัด: ทุกแนวพร้อมกัน) · null = ล้าง
     window.a4ShowPlaying = function (range) {
       playingLayer.replaceChildren();
-      if (a4GridOn) { gridShowPlaying(range); return; }
-      if (!range || !notesField.offsetParent) return;
+      const list = !range ? [] : Array.isArray(range[0]) ? range : [range];
+      if (a4GridOn) { gridShowPlaying(list); return; }
+      if (!notesField.offsetParent) return;
+      const all = [];
+      list.forEach(rg => all.push(...a4DrawPlaying(rg)));
+      scrollToPlaying(all);
+    };
+    function a4DrawPlaying(range) {
       const p = splitThm(thmBox.value);
       const base = p.sep ? p.header.length + p.sep.length : 0;
       // ตำแหน่งใน markup -> ตำแหน่งในช่องพิมพ์โน้ต (ช่องไม่แสดง ">" และวงเล็บ)
       const map = parseNotesRaw(p.notes).map;
       const toField = o => { const n = o - base; return n < 0 ? -1 : map[Math.min(n, map.length - 1)]; };
       const a = toField(range[0]), b = toField(range[1]);
-      if (a < 0 || b <= a) return;
+      if (a < 0 || b <= a) return [];
       const da = domAt(notesField, a), db = domAt(notesField, b);
       const r = document.createRange();
       r.setStart(da.node, da.offset);
@@ -3007,16 +3158,20 @@
         s.style.height = x.height / k + "px";
         playingLayer.appendChild(s);
       });
-      // เลื่อนหน้าให้เห็นโน้ตที่กำลังเล่น
-      const last = rects[rects.length - 1];
-      if (!last) return;
+      return rects;
+    }
+    // เลื่อนหน้าให้เห็นโน้ตที่กำลังเล่น (rects = กล่องบนจอของทุกช่วง)
+    function scrollToPlaying(rects) {
+      if (!rects.length) return;
+      const first = rects.reduce((x, y) => (y.top < x.top ? y : x));
+      const last = rects.reduce((x, y) => (y.bottom > x.bottom ? y : x));
       const bottomLimit = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--statusbar-h")) || 32) - 16;
       const partsBar = document.getElementById("a4PartsBar");
       const topLimit = Math.max(document.querySelector(".appbar")?.getBoundingClientRect().bottom || 0,
         partsBar.hidden ? 0 : partsBar.getBoundingClientRect().bottom) + 16;
       if (last.bottom > bottomLimit) window.scrollBy({ top: last.bottom - bottomLimit + 40, behavior: "smooth" });
-      else if (rects[0].top < topLimit) window.scrollBy({ top: rects[0].top - topLimit - 40, behavior: "smooth" });
-    };
+      else if (first.top < topLimit) window.scrollBy({ top: first.top - topLimit - 40, behavior: "smooth" });
+    }
     // แก้ไขโน้ตระหว่างเล่น: ล้างไฮไลต์จนกว่าจะถึงโน้ตถัดไป
     notesField.addEventListener("input", () => playingLayer.replaceChildren());
 
@@ -3524,11 +3679,21 @@
     // - บรรทัด (ท่อน 1) = ป้ายชื่อท่อน, (ข้อความ) กลางบรรทัด = ช่องข้อความ, บรรทัดว่าง = เว้นระหว่างตาราง
     // - ">" (จุดเริ่ม/หยุดเล่น) ไม่แสดงในช่อง แสดงเป็น ▶ มุมช่อง และเลื่อนตามเมื่อแก้ไข
     // - เปิด "แทรกช่องว่าง" อยู่: พิมพ์เกิน 4 จังหวะ ล้นไปช่องถัดไปเอง
-    var a4GridOn = false, gridCommitting = false;
+    var a4GridOn = false, gridCommitting = false, gridPadNow = 6;
     const gridEl = document.createElement("div");
     gridEl.className = "a4-grid";
     gridEl.hidden = true;
     a4One.notes.block.appendChild(gridEl);
+    // พิมพ์ในห้องแล้วตารางกว้างขึ้น/แคบลง: จัดกึ่งกลางใหม่ (เฉพาะเมื่อยังไม่ได้ลากย้าย)
+    if (window.ResizeObserver) {
+      let gridW = 0;
+      new ResizeObserver(() => {
+        const w = gridEl.offsetWidth;
+        if (w === gridW) return;
+        gridW = w;
+        if (a4GridOn && !a4One.notes.block._pos) { layoutA4(); renderOverlays(); }
+      }).observe(gridEl);
+    }
 
     // ----- ค่าโน้ต (ปกติ / 1/2 / 1/4) ในแถบบนหน้า A4 -----
     // เลือก 1/2 หรือ 1/4 แล้วพิมพ์โน้ต (ดรมฟซลท - x) ทั้งบนหน้า A4 และในตารางโน้ต:
@@ -4205,7 +4370,7 @@
 
     // ไฮไลต์ช่องที่กำลังเล่น (เรียกจาก a4ShowPlaying)
     // ไฮไลต์ทีละตัวโน้ต: กล่องสีวางใต้ตัวอักษร (ชั้น .a4-grid-playing ในตาราง)
-    function gridShowPlaying(range) {
+    function gridShowPlaying(list) {
       let layer = gridEl.querySelector(".a4-grid-playing");   // renderGrid ล้างทุกครั้ง: สร้างใหม่เมื่อไม่มี
       if (!layer) {
         layer = document.createElement("div");
@@ -4214,12 +4379,22 @@
         gridEl.prepend(layer);
       }
       layer.replaceChildren();
-      if (!range) return;
+      const spans = list.map(rg => gridDrawPlaying(layer, rg)).filter(Boolean);
+      if (!spans.length) return;
+      const r = { top: Math.min(...spans.map(x => x.getBoundingClientRect().top)), bottom: Math.max(...spans.map(x => x.getBoundingClientRect().bottom)) };
+      const bottomLimit = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--statusbar-h")) || 32) - 16;
+      const partsBar = document.getElementById("a4PartsBar");
+      const topLimit = Math.max(document.querySelector(".appbar")?.getBoundingClientRect().bottom || 0,
+        partsBar.hidden ? 0 : partsBar.getBoundingClientRect().bottom) + 16;
+      if (r.bottom > bottomLimit) window.scrollBy({ top: r.bottom - bottomLimit + 40, behavior: "smooth" });
+      else if (r.top < topLimit) window.scrollBy({ top: r.top - topLimit - 40, behavior: "smooth" });
+    }
+    function gridDrawPlaying(layer, range) {
       const p = splitThm(thmBox.value);
       const base = p.sep ? p.header.length + p.sep.length : 0;
       const n = range[0] - base, ne = range[1] - base;
       const td = gridEls.find(e => e._g.type === "cell" && n >= e._g.start && n < e._g.end);
-      if (!td) return;
+      if (!td) return null;
       // ตำแหน่งใน markup -> ตำแหน่งในช่อง (ช่องไม่แสดง ">")
       const g = td._g, raw = gridRaw();
       const disp = o => raw.slice(g.start, Math.min(Math.max(o, g.start), g.end)).replace(/>/g, "").length;
@@ -4228,7 +4403,7 @@
       rg.setStart(da.node, da.offset);
       rg.setEnd(db.node, db.offset);
       const rects = [...rg.getClientRects()].filter(x => x.width > 0 && x.height > 0);
-      if (!rects.length) return;
+      if (!rects.length) return null;
       const box = gridEl.getBoundingClientRect();
       const k = box.width / (gridEl.offsetWidth || 1);   // ขนาดระบบ (zoom)
       // รวมเป็นกล่องเดียว (ตัวโน้ต + จุด/สะบัดที่ติดกัน) สูงเท่าช่อง
@@ -4240,14 +4415,393 @@
       sp.style.top = (tdr.top - box.top) / k + 2 + "px";
       sp.style.height = tdr.height / k - 4 + "px";
       layer.appendChild(sp);
-      const r = sp.getBoundingClientRect();
-      const bottomLimit = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--statusbar-h")) || 32) - 16;
-      const partsBar = document.getElementById("a4PartsBar");
-      const topLimit = Math.max(document.querySelector(".appbar")?.getBoundingClientRect().bottom || 0,
-        partsBar.hidden ? 0 : partsBar.getBoundingClientRect().bottom) + 16;
-      if (r.bottom > bottomLimit) window.scrollBy({ top: r.bottom - bottomLimit + 40, behavior: "smooth" });
-      else if (r.top < topLimit) window.scrollBy({ top: r.top - topLimit - 40, behavior: "smooth" });
+      return sp;
     }
+
+    // ===== หน้าเครื่องประกอบจังหวะ (ฉิ่ง 1 บรรทัด, กลองแขก 2 บรรทัด) =====
+    // กระดาษอีกแผ่นซ้อนบนหน้าพิมพ์โน้ต: เปิดจากปุ่ม "เครื่องประกอบจังหวะ" ใน ribbon
+    // คลิก/แตะขอบบนของแผ่นที่อยู่หลังเพื่อสลับแผ่น · ห้องเพลงสร้างตามจำนวนห้องของโน้ตเพลงแต่ละบรรทัด
+    // ข้อมูลเก็บในหัวเพลง (#rhythm ...) ผ่าน a4Rhythm / buildMeta · เล่นพร้อมเพลง (thm2rtttl.js rhythmVoices)
+    const sheetMain = document.querySelector("#sheetScroll > .sheet");
+    const rhythmSheet = document.createElement("section");
+    rhythmSheet.className = "rhythm-sheet";
+    rhythmSheet.hidden = true;
+    rhythmSheet.setAttribute("aria-label", "เครื่องประกอบจังหวะ");
+    rhythmSheet.innerHTML = `<div class="rhythm-tab"><span>เครื่องประกอบจังหวะ</span>
+      <button type="button" class="rhythm-play" data-act="play" title="ทดสอบ: เล่นเฉพาะฉิ่งและกลองแขก (ไม่มีโน้ตเพลง)">▶ เล่นเฉพาะฉิ่ง/กลอง</button>
+      <button type="button" class="rhythm-play" data-act="stop" title="หยุด">◼</button>
+      <button type="button" class="rhythm-close" title="ปิดกระดาษเครื่องประกอบจังหวะ (โน้ตยังเก็บไว้ เปิดใหม่ได้ที่ ＋ เพิ่มเครื่องดนตรี)" aria-label="ปิด">✕</button></div>
+      <div class="rhythm-page"><h2 class="rhythm-title"></h2>
+      <p class="rhythm-help">พิมพ์ 1, 2 หรือ - ในแต่ละห้อง (ห้องละ 4 จังหวะย่อย ใช้ [ ] ได้เหมือนโน้ตเพลง) พิมพ์ต่อกันได้เลย · เว้นวรรค = ห้องถัดไป · Enter = บรรทัดถัดไป<br>
+      เลือกหลายห้อง: ลากเมาส์ / Shift+คลิก / Shift+ลูกศร แล้ว Ctrl+C คัดลอก · Ctrl+X ตัด · Ctrl+V วาง · Delete ลบ<br>
+      ฉิ่ง: 1 = Open Triangle, 2 = Mute Triangle · กลองแขก: 1 = Bass Drum, 2 = Conga</p>
+      <div class="rhythm-lines"></div></div>`;
+    sheetMain.appendChild(rhythmSheet);
+    const rhythmLines = rhythmSheet.querySelector(".rhythm-lines");
+    rhythmSheet.querySelectorAll(".rhythm-play").forEach(b => b.addEventListener("click", () => {
+      if (b.dataset.act === "play") playRhythmOnly(); else rtttlPlay.stop();
+    }));
+    let rhythmFront = false, rhythmSaving = false;
+
+    // จำนวนห้องของแต่ละบรรทัดโน้ตเพลง (โน้ต 2 บรรทัด = ต่อคู่บรรทัด) ใช้กฎเดียวกับตารางโน้ต (ห้องแยกที่ช่องว่าง และหลัง })
+    function rhythmRooms() {
+      const counts = splitThm(thmBox.value).notes.split("\n").filter(isNoteLine).map(line => {
+        let n = 0;
+        line.replace(/\([^)]*\)/g, " ").replace(/>/g, "").split(/\s+/).forEach(tok => {
+          if (/[ดรมฟซลทx\-]/.test(tok)) n += roomBreaks(tok).length + 1;
+        });
+        return n;
+      });
+      if (!twoLineTang(thmBox.value)) return counts;
+      const out = [];
+      for (let i = 0; i < counts.length; i += 2) out.push(Math.max(counts[i], counts[i + 1] || 0));
+      return out;
+    }
+    const rhythmData = () => a4Rhythm.split("\n").map(line => {
+      const rows = line.split("|");
+      return RHYTHM_ROWS.map((_, r) => (rows[r] || "").split(" "));
+    });
+
+    window.renderRhythm = function () {
+      if (rhythmSaving) return;
+      if (rhythmSheet.hidden) {
+        // เพลงที่มีโน้ตเครื่องประกอบจังหวะ: วางกระดาษซ้อนไว้ด้านหลังให้เอง
+        if (a4Rhythm.replace(/[\s|]/g, "") && a4Rhythm !== rhythmDismissed) setRhythm(true, false);
+        return;
+      }
+      rhythmSheet.querySelector(".rhythm-title").textContent = fieldText(a4One.title.field).trim() || "เครื่องประกอบจังหวะ";
+      const rooms = rhythmRooms(), data = rhythmData();
+      rhythmLines.replaceChildren();
+      if (!rooms.length) {
+        rhythmLines.append(Object.assign(document.createElement("p"), {
+          className: "rhythm-empty", textContent: "ยังไม่มีโน้ตเพลง: พิมพ์โน้ตในหน้าโน้ตเพลงก่อน แล้วห้องเพลงจะปรากฏที่นี่" }));
+        return;
+      }
+      rooms.forEach((n, li) => {
+        // ห้องที่พิมพ์เกินห้องร่างของเพลง (พิมพ์ต่อจนล้นบรรทัดสุดท้าย) แสดงต่อท้าย
+        if (data[li]) data[li].forEach(row => {
+          let last = row.length;
+          while (last && !row[last - 1]) last--;
+          n = Math.max(n, last);
+        });
+        const wrap = document.createElement("div");
+        wrap.className = "rhythm-line";
+        const no = document.createElement("div");
+        no.className = "rhythm-no";
+        no.textContent = "บรรทัด " + (li + 1);
+        const table = document.createElement("table");
+        RHYTHM_ROWS.forEach((row, r) => {
+          const tr = table.insertRow();
+          tr.className = "r-" + row.key;
+          if (r < 2) {
+            const th = document.createElement("th");
+            th.textContent = row.label;
+            if (r === 1) th.rowSpan = 2;
+            tr.appendChild(th);
+          }
+          for (let k = 0; k < n; k++) rhythmCell(tr, li, r, k, (data[li] && data[li][r][k]) || "");
+        });
+        wrap.append(no, table);
+        rhythmLines.appendChild(wrap);
+      });
+    };
+
+    // แป้นพิมพ์ไทย: ๅ ๑ = 1, / ๒ = 2, ข = - (ตำแหน่งปุ่มเดียวกับ 1 2 -)
+    const RH_KEYS = { "ๅ": "1", "๑": "1", "/": "2", "๒": "2", "ข": "-" };
+    const rhClean = t => [...t].map(c => RH_KEYS[c] || c).filter(c => /[12\-x\[\]{}]/.test(c)).join("");
+    function saveRhythm() {
+      const lines = [];
+      rhythmLines.querySelectorAll(".rhythm-line table").forEach(table => {
+        lines.push([...table.rows].map(tr => [...tr.querySelectorAll("td")].map(td => td.textContent).join(" ")).join("|"));
+      });
+      while (lines.length && !lines[lines.length - 1].replace(/[\s|]/g, "")) lines.pop();
+      a4Rhythm = lines.join("\n");
+      rhythmSaving = true;
+      saveA4ToThm();
+      rhythmSaving = false;
+    }
+    function rhythmCell(tr, li, r, k, text) {
+      const td = tr.insertCell();
+      td.contentEditable = "plaintext-only";
+      if (td.contentEditable !== "plaintext-only") td.contentEditable = "true";
+      td.spellcheck = false;
+      td.inputMode = "numeric";
+      td.dataset.l = li; td.dataset.r = r; td.dataset.k = k;
+      td.textContent = text;
+      return td;
+    }
+    const rhCellAt = (l, r, k) => rhythmLines.querySelector(`td[data-l="${l}"][data-r="${r}"][data-k="${k}"]`);
+    // ห้องถัดไปในแถวเดียวกัน: สุดบรรทัด = ห้องแรกของบรรทัดถัดไป · บรรทัดสุดท้าย = เพิ่มห้องใหม่ (create)
+    function rhNextCell(td, create) {
+      const l = +td.dataset.l, r = +td.dataset.r, k = +td.dataset.k;
+      const next = rhCellAt(l, r, k + 1) || rhCellAt(l + 1, r, 0);
+      if (next || !create) return next;
+      const table = td.closest("table");   // เพิ่มห้องทั้งคอลัมน์ ตารางจะได้ไม่แหว่ง
+      [...table.rows].forEach((tr, rr) => rhythmCell(tr, l, rr, k + 1, ""));
+      return rhCellAt(l, r, k + 1);
+    }
+    function rhPrevCell(td) {
+      const l = +td.dataset.l, r = +td.dataset.r, k = +td.dataset.k;
+      if (k > 0) return rhCellAt(l, r, k - 1);
+      const row = rhythmLines.querySelectorAll(`td[data-l="${l - 1}"][data-r="${r}"]`);
+      return row[row.length - 1] || null;
+    }
+    // จัดกลุ่มแบบหน้าพิมพ์โน้ต (insertSpaceEvery4 ใน index.js): ห้องละ 4 จังหวะย่อย นับ [ ] { } แบบเดียวกัน
+    const rhGroups = t => (window.insertSpaceEvery4 ? insertSpaceEvery4(t) : t).split(/\s+/).filter(Boolean);
+    rhythmLines.addEventListener("input", e => {
+      const td = e.target.closest("td");
+      if (!td) return;
+      const t = td.textContent, c = rhClean(t);
+      let caret = rhClean(t.slice(0, caretOffset(td))).length;
+      // พิมพ์เกินห้อง: ส่วนที่ล้นไหลไปห้องถัดไป (ต่อหน้าข้อความเดิมของห้องนั้น) ต่อเนื่องจนลงตัว
+      const g = rhGroups(c);
+      td.textContent = g[0] || "";
+      let caretCell = td;
+      if (caret > td.textContent.length) { caret -= td.textContent.length; caretCell = null; }
+      let rest = g.slice(1).join(""), cur = td;
+      while (rest) {
+        const next = rhNextCell(cur, true);
+        const gg = rhGroups(rest + next.textContent);
+        next.textContent = gg[0] || "";
+        if (!caretCell) {
+          if (caret <= next.textContent.length) caretCell = next;
+          else caret -= next.textContent.length;
+        }
+        rest = gg.slice(1).join("");
+        cur = next;
+      }
+      caretCell = caretCell || cur;
+      if (caretCell !== td) caretCell.focus();
+      setCaret(caretCell, Math.min(caret, caretCell.textContent.length));
+      saveRhythm();
+    });
+    // เว้นวรรค = ห้องถัดไป · Enter = บรรทัดถัดไป (แถวเดียวกัน) · ← → / Backspace ที่ขอบห้อง = ข้ามไปห้องข้างเคียง
+    // ----- เลือกหลายห้อง (ลากเมาส์ / Shift+คลิก / Shift+ลูกศร) สำหรับคัดลอก ตัด วาง ลบ -----
+    // ช่วงที่เลือก: แถว (ฉิ่ง/กลองแขก) จาก a ถึง b และห้องเรียงต่อกันข้ามบรรทัดได้ (ลำดับ บรรทัด, ห้อง)
+    let rhSel = null, rhDrag = null;
+    const rhPos = td => [+td.dataset.l, +td.dataset.k];
+    const rhCmp = (x, y) => x[0] - y[0] || x[1] - y[1];
+    function rhSelCells() {
+      if (!rhSel || !rhSel.a.isConnected || !rhSel.b.isConnected) return [];
+      const A = rhPos(rhSel.a), B = rhPos(rhSel.b);
+      const [s, e] = rhCmp(A, B) <= 0 ? [A, B] : [B, A];
+      const r0 = Math.min(+rhSel.a.dataset.r, +rhSel.b.dataset.r), r1 = Math.max(+rhSel.a.dataset.r, +rhSel.b.dataset.r);
+      return [...rhythmLines.querySelectorAll("td")].filter(td => {
+        const r = +td.dataset.r, p = rhPos(td);
+        return r >= r0 && r <= r1 && rhCmp(p, s) >= 0 && rhCmp(p, e) <= 0;
+      });
+    }
+    function rhSetSel(a, b) {
+      rhSel = a && b && a !== b ? { a, b } : null;
+      const set = new Set(rhSelCells());
+      rhythmLines.querySelectorAll("td").forEach(td => td.classList.toggle("rh-sel", set.has(td)));
+    }
+    // ข้อความของช่วงที่เลือก: หนึ่งบรรทัดต่อแถว ห้องคั่นด้วยช่องว่าง (ห้องว่าง = ----)
+    function rhSelText() {
+      const rows = new Map();
+      rhSelCells().forEach(td => {
+        const r = +td.dataset.r;
+        if (!rows.has(r)) rows.set(r, []);
+        rows.get(r).push(td.textContent || "----");
+      });
+      return [...rows.keys()].sort().map(r => rows.get(r).join(" ")).join("\n");
+    }
+    function rhClearSel() {
+      rhSelCells().forEach(td => { td.textContent = ""; });
+      saveRhythm();
+    }
+    // วางเริ่มที่ห้อง start: แต่ละบรรทัดของข้อความ = หนึ่งแถว (ลงไปทีละแถว) ห้องเกินไหลต่อห้อง/บรรทัดถัดไป (เขียนทับ)
+    function rhPaste(start, text) {
+      const rows = text.replace(/\r/g, "").split("\n");
+      while (rows.length > 1 && !rows[rows.length - 1].trim()) rows.pop();
+      let lastCell = start;
+      rows.forEach((row, i) => {
+        const r = +start.dataset.r + i;
+        if (r > 2) return;
+        let td = rhCellAt(start.dataset.l, r, start.dataset.k);
+        const rooms = [];
+        row.trim().split(/[ \t]+/).forEach(x => { const g = rhGroups(rhClean(x)); rooms.push(...(g.length ? g : [""])); });
+        rooms.forEach((room, j) => {
+          if (j) td = rhNextCell(td, true);
+          td.textContent = room;
+          if (i === 0) lastCell = td;
+        });
+      });
+      rhSetSel(null);
+      lastCell.focus();
+      setCaret(lastCell, lastCell.textContent.length);
+      saveRhythm();
+    }
+    rhythmLines.addEventListener("pointerdown", e => {
+      const td = e.target.closest("td");
+      if (!td || e.button !== 0) return;
+      const cur = document.activeElement && document.activeElement.closest && document.activeElement.closest(".rhythm-line td");
+      if (e.shiftKey && (rhSel || cur)) {
+        e.preventDefault();
+        rhSetSel(rhSel ? rhSel.a : cur, td);
+        return;
+      }
+      rhSetSel(null);
+      if (e.pointerType === "mouse") rhDrag = td;
+    });
+    rhythmLines.addEventListener("pointermove", e => {
+      if (!rhDrag || !(e.buttons & 1)) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const td = el && el.closest(".rhythm-line td");
+      if (!td || (td === rhDrag && !rhSel)) return;
+      rhSetSel(rhDrag, td);
+      if (rhSel) { const s = getSelection(); if (s.rangeCount) s.collapseToStart(); }   // ไม่ให้ข้อความในห้องถูกเลือกค้าง
+    });
+    document.addEventListener("pointerup", () => { rhDrag = null; });
+    rhythmLines.addEventListener("copy", e => {
+      if (!rhSel) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", rhSelText());
+    });
+    rhythmLines.addEventListener("cut", e => {
+      if (!rhSel) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", rhSelText());
+      rhClearSel();
+      rhSetSel(null);
+    });
+    rhythmLines.addEventListener("paste", e => {
+      const td = e.target.closest("td");
+      if (!td) return;
+      const text = e.clipboardData.getData("text/plain");
+      // วางในห้องเดียวธรรมดา (ไม่มีช่องว่าง/ขึ้นบรรทัด และไม่ได้เลือกหลายห้อง): ให้เบราว์เซอร์วาง แล้วจัดกลุ่มใน input
+      if (!rhSel && !/[\s]/.test(text.trim())) return;
+      e.preventDefault();
+      const cells = rhSelCells();
+      rhPaste(cells.length ? cells.reduce((x, y) => (+y.dataset.r < +x.dataset.r || (+y.dataset.r === +x.dataset.r && rhCmp(rhPos(y), rhPos(x)) < 0) ? y : x)) : td, text);
+    });
+
+    rhythmLines.addEventListener("keydown", e => {
+      const td = e.target.closest("td");
+      if (!td || e.isComposing) return;
+      // Shift + ลูกศร: ขยายช่วงที่เลือกทีละห้อง/แถว
+      if (e.shiftKey && /^Arrow/.test(e.key)) {
+        const a = rhSel ? rhSel.a : td, b = rhSel ? rhSel.b : td;
+        const l = +b.dataset.l, r = +b.dataset.r, k = +b.dataset.k;
+        const nb = e.key === "ArrowRight" ? rhNextCell(b, false) : e.key === "ArrowLeft" ? rhPrevCell(b)
+          : rhCellAt(l, r + (e.key === "ArrowDown" ? 1 : -1), k);
+        e.preventDefault();
+        if (nb) rhSetSel(a, nb);
+        return;
+      }
+      if (rhSel) {
+        if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); rhClearSel(); rhSetSel(null); return; }
+        if (e.key === "Escape") { rhSetSel(null); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1) return;   // Ctrl+C/X/V ใช้ช่วงที่เลือก
+        rhSetSel(null);   // พิมพ์ตัวอักษร: ยกเลิกการเลือก พิมพ์ในห้องปัจจุบันตามปกติ
+      }
+      const at = caretOffset(td), len = td.textContent.length;
+      let go = null, end = true;
+      if (e.key === " ") go = rhNextCell(td, true), end = false;
+      else if (e.key === "Enter") go = rhCellAt(+td.dataset.l + 1, td.dataset.r, 0), end = false;
+      else if ((e.key === "ArrowRight" && at >= len)) go = rhNextCell(td, false), end = false;
+      else if ((e.key === "ArrowLeft" || e.key === "Backspace") && at === 0 && getSelection().isCollapsed) go = rhPrevCell(td);
+      else return;
+      e.preventDefault();
+      if (!go) return;
+      go.focus();
+      setCaret(go, end ? go.textContent.length : 0);
+    });
+
+    // ----- ปุ่ม "＋ เพิ่มเครื่องดนตรี" ในแถบส่วนหน้า A4: เลือกกระดาษเครื่องดนตรีที่จะซ้อนบนกระดาษโน้ตเพลง -----
+    // ตอนนี้มีเครื่องประกอบจังหวะ (ฉิ่ง / กลองแขก) · เพิ่มเครื่องดนตรีอื่นได้ที่ INSTRUMENT_PAPERS
+    const INSTRUMENT_PAPERS = [
+      { key: "rhythm", label: "เครื่องประกอบจังหวะ", note: "ฉิ่ง / กลองแขก", isOpen: () => !rhythmSheet.hidden,
+        open: () => { if (document.body.dataset.editMode !== "wysiwyg") setEditMode("wysiwyg"); setRhythm(true, true); } },
+    ];
+    const addInstBtn = document.createElement("button");
+    addInstBtn.type = "button";
+    addInstBtn.className = "a4-add";
+    addInstBtn.textContent = "＋ เพิ่มเครื่องดนตรี";
+    addInstBtn.title = "เพิ่มกระดาษโน้ตของเครื่องดนตรี ซ้อนบนกระดาษโน้ตเพลง (คลิกกระดาษที่อยู่ด้านหลังเพื่อสลับ)";
+    addInstBtn.setAttribute("aria-haspopup", "menu");
+    addInstBtn.setAttribute("aria-expanded", "false");
+    addBackBtn.after(addInstBtn);
+    const instMenu = document.createElement("div");
+    instMenu.className = "a4-inst-menu";
+    instMenu.setAttribute("role", "menu");
+    instMenu.hidden = true;
+    document.body.appendChild(instMenu);
+    function showInstMenu(show) {
+      instMenu.hidden = !show;
+      addInstBtn.setAttribute("aria-expanded", String(show));
+      if (!show) return;
+      instMenu.replaceChildren(...INSTRUMENT_PAPERS.map(it => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        b.innerHTML = `<span class="chk">${it.isOpen() ? "✓" : ""}</span><span>${it.label}</span><small>${it.note}</small>`;
+        b.addEventListener("click", () => { showInstMenu(false); it.open(); });
+        return b;
+      }));
+      const r = addInstBtn.getBoundingClientRect();
+      instMenu.style.left = Math.max(4, Math.min(r.left, innerWidth - instMenu.offsetWidth - 4)) + "px";
+      instMenu.style.top = r.bottom + 4 + "px";
+    }
+    addInstBtn.addEventListener("click", () => showInstMenu(instMenu.hidden));
+    document.addEventListener("pointerdown", e => {
+      if (!instMenu.hidden && !instMenu.contains(e.target) && e.target !== addInstBtn) showInstMenu(false);
+    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !instMenu.hidden) showInstMenu(false); });
+    window.addEventListener("scroll", () => { if (!instMenu.hidden) showInstMenu(false); }, { passive: true });
+
+    // ปิดกระดาษแล้ว ไม่เปิดให้เองอีกจนกว่าโน้ตจังหวะของเพลงจะเปลี่ยน (เช่น เปิดเพลงอื่น)
+    let rhythmDismissed = null;
+    function setRhythm(open, front) {
+      rhythmSheet.hidden = !open;
+      rhythmFront = open && front;
+      sheetMain.classList.toggle("rhythm-open", open);
+      sheetMain.classList.toggle("rhythm-front", rhythmFront);
+      if (!open) rhythmDismissed = a4Rhythm;
+      if (open) renderRhythm();
+      if (typeof renderOverlays === "function") renderOverlays();
+    }
+    // คลิก/แตะแผ่นที่อยู่หลัง (ขอบบนที่โผล่) = สลับแผ่น · ✕ = ปิดหน้าเครื่องประกอบจังหวะ
+    const rhythmSwap = e => {
+      if (rhythmSheet.hidden || document.body.dataset.editMode !== "wysiwyg" || document.body.dataset.present) return null;
+      if (e.target.closest(".rhythm-close")) return "close";
+      const inR = !!e.target.closest(".rhythm-sheet");
+      return rhythmFront ? (inR ? null : "notes") : (inR ? "rhythm" : null);
+    };
+    sheetMain.addEventListener("pointerdown", e => { if (rhythmSwap(e)) e.preventDefault(); }, true);   // ไม่ให้ช่องด้านหลังรับโฟกัส
+    sheetMain.addEventListener("click", e => {
+      const act = rhythmSwap(e);
+      if (!act) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (act === "close") setRhythm(false, false);
+      else setRhythm(true, act === "rhythm");
+    }, true);
+
+    // ----- ระยะห่างตารางโน้ต (แถบส่วนบนหน้า A4 แสดงเมื่อเปิดตารางโน้ต): ระยะซ้าย-ขวาในแต่ละห้อง -----
+    const GRID_PAD_DEF = 6;
+    const gridPadBox = document.createElement("label");
+    gridPadBox.className = "a4-grid-pad";
+    gridPadBox.title = "ระยะห่างซ้าย-ขวาในห้องของตารางโน้ต (ดับเบิลคลิก = ค่าเริ่มต้น)";
+    const gridPadIn = Object.assign(document.createElement("input"), { type: "range", min: 0, max: 30, step: 1 });
+    const gridPadOut = document.createElement("output");
+    gridPadBox.append("ระยะห่างตาราง", gridPadIn, gridPadOut);
+    document.getElementById("a4PartsBar").insertBefore(gridPadBox, document.querySelector("#a4PartsBar .a4-zoom"));
+    function setGridPad(v, redraw) {
+      v = Math.max(0, Math.min(30, Math.round(Number(v))));
+      if (!Number.isFinite(v)) v = GRID_PAD_DEF;
+      gridPadNow = v;
+      gridPadIn.value = v;
+      gridPadOut.textContent = v + "px";
+      document.documentElement.style.setProperty("--grid-pad", v + "px");
+      try { localStorage.setItem("a4GridPad", String(v)); } catch (e) {}
+      if (redraw && a4GridOn) { renderGrid(); layoutA4(); renderOverlays(); }
+    }
+    let gridPadSaved = GRID_PAD_DEF;
+    try { const v = localStorage.getItem("a4GridPad"); if (v !== null && v !== "") gridPadSaved = Number(v); } catch (e) {}
+    setGridPad(gridPadSaved, false);
+    gridPadIn.addEventListener("input", () => setGridPad(gridPadIn.value, true));
+    gridPadIn.addEventListener("dblclick", () => setGridPad(GRID_PAD_DEF, true));
 
     // ปุ่มเปิด/ปิดใน ตัวช่วยการพิมพ์ (สร้างด้วย JS เพราะ index.js ผูกทุก <button> ตอนโหลด)
     const gridBtn = document.createElement("button");
@@ -4256,6 +4810,7 @@
     document.getElementById("gridToggleField").appendChild(gridBtn);
     function setGrid(on) {
       a4GridOn = on;
+      gridPadBox.hidden = !on;
       gridBtn.textContent = on ? "✔ เปิด" : "✘ ปิด";
       gridBtn.setAttribute("aria-pressed", String(on));
       try { localStorage.setItem("a4Grid", on ? "1" : "0"); } catch (e) {}
@@ -4265,6 +4820,7 @@
     }
     gridBtn.addEventListener("click", () => setGrid(!a4GridOn));
     try { a4GridOn = localStorage.getItem("a4Grid") === "1"; } catch (e) {}
+    gridPadBox.hidden = !a4GridOn;
     gridBtn.textContent = a4GridOn ? "✔ เปิด" : "✘ ปิด";
     gridBtn.setAttribute("aria-pressed", String(a4GridOn));
 
