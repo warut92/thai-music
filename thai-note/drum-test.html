@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ทดสอบเสียงชุดกลอง · ดรมฟ Online</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600&family=Kanit:wght@500&display=swap">
+  <style>
+    :root {
+      --bg: #f9fafb;
+      --card: #ffffff;
+      --text: #222222;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --accent: #030712;
+      --thai: #b45309;
+      --thai-bg: #fff7ed;
+      --hit: #fde68a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Sarabun, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      position: sticky; top: 0; z-index: 2;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+      padding: 14px 24px; background: var(--card); border-bottom: 1px solid var(--line);
+    }
+    header h1 { margin: 0; font: 500 20px Kanit, sans-serif; }
+    header h1 small { display: block; font: 400 13px Sarabun, sans-serif; color: var(--muted); }
+    header .grow { flex: 1; }
+    header a { color: var(--muted); font-size: 14px; }
+    .vol { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .vol output { width: 40px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    button {
+      font: inherit; cursor: pointer; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--card); color: var(--text); padding: 6px 12px;
+    }
+    button:hover { border-color: var(--accent); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .play-all[aria-pressed="true"] { background: var(--accent); color: #fff; }
+    main { max-width: 1100px; margin: 0 auto; padding: 8px 24px 40px; }
+    h2 { font: 500 16px Kanit, sans-serif; margin: 24px 0 10px; }
+    h2 small { font: 400 13px Sarabun, sans-serif; color: var(--muted); margin-left: 6px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+    .pad {
+      display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 4px 12px;
+      text-align: left; padding: 10px 12px; min-height: 64px;
+      transition: background-color .25s, transform .06s;
+    }
+    .pad:active { transform: scale(.98); }
+    .pad .ic {
+      grid-row: span 2; width: 40px; height: 40px; border-radius: 50%;
+      display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 14px;
+    }
+    .pad .name { font-weight: 600; line-height: 1.25; }
+    .pad .sub { font-size: 13px; color: var(--muted); line-height: 1.3; }
+    .pad .num { font-variant-numeric: tabular-nums; }
+    .pad .tag {
+      display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 4px;
+      background: var(--thai-bg); color: var(--thai); font-size: 12px; font-weight: 600;
+    }
+    .pad.thai { border-color: #fdba74; }
+    .pad.hit { background: var(--hit); }
+    .help { color: var(--muted); font-size: 14px; margin: 14px 0 0; }
+    kbd { font-family: inherit; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--card); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ทดสอบเสียงชุดกลอง<small>General MIDI ช่อง 10 · โน้ต 35–81 (47 เสียง) · เสียงสังเคราะห์ชุดเดียวกับที่ใช้เล่นเพลง</small></h1>
+    <div class="grow"></div>
+    <label class="vol">ความดัง <input type="range" id="vol" min="0" max="200" value="100"><output id="volOut">100%</output></label>
+    <button type="button" class="play-all" id="playAll" aria-pressed="false">▶ เล่นทั้งหมด</button>
+    <a href="./index.html">← กลับหน้าพิมพ์โน้ต</a>
+  </header>
+  <main>
+    <p class="help">คลิกหรือแตะปุ่มเพื่อฟังเสียง · ใช้ <kbd>Tab</kbd> เลื่อนแล้วกด <kbd>Enter</kbd> หรือ <kbd>Space</kbd> ก็ได้ · ป้ายสีส้ม = เสียงที่ใช้ในหน้าเครื่องประกอบจังหวะ (พิมพ์เลขนั้นในแถว ฉิ่ง / กลองแขก)</p>
+    <div id="groups"></div>
+  </main>
+
+  <script src="./script/drumkit.js"></script>
+  <script>
+    // เสียงที่ใช้ในหน้าเครื่องประกอบจังหวะ (ตรงกับ KIT_SOUNDS ใน rtttl.js)
+    const THAI_USE = {
+      openTriangle: "ฉิ่ง 1", muteTriangle: "ฉิ่ง 2",
+      lowConga: "กลองแขก 1", bassDrum: "กลองแขก 2", hiBongo: "กลองแขก 3", muteHiConga: "กลองแขก 4"
+    };
+    const GROUPS = [
+      ["thai", "ใช้ในเพลงไทย", "ฉิ่ง / กลองแขก"],
+      ["drum", "กลอง", "กระเดื่อง สแนร์"],
+      ["tom", "ทอม", ""],
+      ["cymbal", "ฉาบ / ไฮแฮท", ""],
+      ["latin", "เครื่องตีละติน", "บองโก คองกา ทิมบาเล อาโกโก"],
+      ["perc", "เครื่องเคาะอื่น ๆ", ""]
+    ];
+
+    let ctx = null, out = null;
+    function audio() {
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        out = ctx.createGain();
+        const lim = ctx.createDynamicsCompressor();
+        lim.threshold.value = -4; lim.ratio.value = 20; lim.attack.value = 0.001;
+        out.connect(lim); lim.connect(ctx.destination);
+        setVol();
+      }
+      if (ctx.state === "suspended") ctx.resume();
+      return ctx;
+    }
+    const volBox = document.getElementById("vol");
+    function setVol() {
+      const x = volBox.value / 100;
+      document.getElementById("volOut").textContent = volBox.value + "%";
+      if (out) out.gain.value = x * x * 0.5;   // แบบเดียวกับแถบระดับเสียงในหน้าหลัก
+    }
+    volBox.addEventListener("input", setVol);
+
+    const pads = new Map();
+    function flash(key) {
+      const el = pads.get(key);
+      if (!el) return;
+      el.classList.add("hit");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("hit"), 220);
+    }
+    function hit(key, when) {
+      const c = audio();
+      DrumKit.play(c, out, key, when == null ? c.currentTime + 0.01 : when);
+    }
+
+    function pad(d) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pad" + (THAI_USE[d.key] ? " thai" : "");
+      b.innerHTML = `<span class="ic" aria-hidden="true">▶</span>
+        <span class="name"></span><span class="sub"></span>`;
+      b.querySelector(".name").textContent = d.name;
+      const sub = b.querySelector(".sub");
+      sub.innerHTML = `<span class="num">#${d.note}</span> · `;
+      sub.append(d.th);
+      if (THAI_USE[d.key]) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = THAI_USE[d.key];
+        sub.append(tag);
+      }
+      b.setAttribute("aria-label", `เล่นเสียง ${d.name} (${d.th}) โน้ต ${d.note}`);
+      b.addEventListener("click", () => { hit(d.key); flash(d.key); });
+      return b;
+    }
+
+    const root = document.getElementById("groups");
+    GROUPS.forEach(([g, title, note]) => {
+      const list = g === "thai"
+        ? Object.keys(THAI_USE).map(k => DrumKit.LIST.find(d => d.key === k))
+        : DrumKit.LIST.filter(d => d.group === g);
+      const h = document.createElement("h2");
+      h.textContent = title;
+      if (note) { const s = document.createElement("small"); s.textContent = note; h.append(s); }
+      const grid = document.createElement("div");
+      grid.className = "grid";
+      list.forEach(d => {
+        const el = pad(d);
+        if (g !== "thai") pads.set(d.key, el);
+        grid.append(el);
+      });
+      root.append(h, grid);
+    });
+
+    // เล่นทั้งหมดตามลำดับเลขโน้ต (35 → 81) ทีละ 0.6 วินาที · กดอีกครั้ง = หยุด
+    const allBtn = document.getElementById("playAll");
+    let timer = null;
+    function stopAll() {
+      clearTimeout(timer);
+      timer = null;
+      allBtn.setAttribute("aria-pressed", "false");
+      allBtn.textContent = "▶ เล่นทั้งหมด";
+    }
+    allBtn.addEventListener("click", () => {
+      if (timer) { stopAll(); return; }
+      allBtn.setAttribute("aria-pressed", "true");
+      allBtn.textContent = "◼ หยุด";
+      let i = 0;
+      const next = () => {
+        if (i >= DrumKit.LIST.length) { stopAll(); return; }
+        const d = DrumKit.LIST[i++];
+        hit(d.key);
+        flash(d.key);
+        pads.get(d.key)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        timer = setTimeout(next, 600);
+      };
+      next();
+    });
+  </script>
+</body>
+</html>

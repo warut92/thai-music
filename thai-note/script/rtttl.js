@@ -268,11 +268,39 @@ var rtttlPlay = (function () {
       var waveType = typeElem ? typeElem.value : 'sine';
       // หลายแนวดังพร้อมกัน: ลดความดังรวมไม่ให้เสียงแตก
       var out = audioCtx.createGain();
-      out.gain.value = parsedAll.length > 1 ? 0.6 : 1;
-      out.connect(audioCtx.destination);
+      // ตัวจำกัดเสียง: เครื่องดนตรี + ฉิ่ง + กลองดังพร้อมกันแล้วไม่แตก
+      var limiter = audioCtx.createDynamicsCompressor ? audioCtx.createDynamicsCompressor() : null;
+      if (limiter) {
+        limiter.threshold.value = -4;
+        limiter.knee.value = 3;
+        limiter.ratio.value = 20;
+        limiter.attack.value = 0.001;
+        limiter.release.value = 0.12;
+        out.connect(limiter);
+        // ชั้นสุดท้าย: โค้งเสียงนุ่ม ๆ ไม่ให้ยอดคลื่นเกินเต็มสเกล (ตัวจำกัดเสียงตามยอดที่มาเร็วไม่ทัน)
+        var clip = audioCtx.createWaveShaper ? audioCtx.createWaveShaper() : null;
+        if (clip) {
+          clip.curve = _softClipCurve();
+          limiter.connect(clip);
+          clip.connect(audioCtx.destination);
+        } else {
+          limiter.connect(audioCtx.destination);
+        }
+      } else {
+        out.connect(audioCtx.destination);
+      }
+      // ช่องเสียงแยก: เครื่องดนตรี (โน้ตเพลง) / ฉิ่ง / กลองแขก → เสียงหลัก
+      var bus = {};
+      Object.keys(VOLUME).forEach(function (k) {
+        if (k === 'master') return;
+        bus[k] = audioCtx.createGain();
+        bus[k].connect(out);
+      });
       var p = player = {
         ctx: audioCtx,
         out: out,
+        bus: bus,
+        multi: parsedAll.length > 1,
         // แต่ละแนว: timeline/nextNoteId = ลำดับจังหวะย่อยสำหรับไฮไลต์ของแนวนั้น
         voices: parsedAll.map(function (pr) { return { melody: pr.melody, kit: pr.kit, nextIndex: 0, nextTime: 0, timeline: [], nextNoteId: 1 }; }),
         waveType: waveType,
@@ -282,6 +310,8 @@ var rtttlPlay = (function () {
         pitchSig: _pitchSig(),              // คีย์|ช่วงทบเสียง ที่ใช้คำนวณ melody[].frequency
         preview: !!(opts && opts.preview)
       };
+
+      _applyVolume(p, true);
 
       var start = function () {
         if (shouldStop || p !== player) return;   // กดหยุด/เล่นใหม่ระหว่างโหลดเสียง
@@ -377,6 +407,56 @@ var rtttlPlay = (function () {
       currentActiveNote = null;
     }
   }
+
+  // ===== ระดับความดัง (0–100%): เสียงหลัก / เครื่องดนตรี / ฉิ่ง / กลองแขก =====
+  // เก็บใน localStorage 'volume' · เปลี่ยนขณะเล่นได้ทันที
+  var VOL_MAX = 200;   // สูงสุด 200% (เกิน 100% = ขยายเสียง · ตัวจำกัดเสียงกันแตก)
+  var VOLUME = { master: 100, melody: 100, ching: 100, klong: 100 };
+  try {
+    var savedVol = JSON.parse(localStorage.getItem('volume') || '{}');
+    Object.keys(VOLUME).forEach(function (k) {
+      var v = Number(savedVol[k]);
+      if (savedVol[k] !== undefined && isFinite(v)) VOLUME[k] = Math.max(0, Math.min(VOL_MAX, v));
+    });
+  } catch (e) {}
+
+  // ความดังตามการได้ยิน: ยกกำลัง 2 ให้แถบเลื่อนช่วงล่างละเอียดขึ้น
+  // 100% เว้นที่ว่างไว้ (HEADROOM) ให้ปรับขึ้นถึง 200% แล้วยังดังขึ้นได้จริง
+  var HEADROOM = 0.5;
+  function _gainOf(pct) { var x = pct / 100; return x * x; }
+  var softCurve = null;
+  function _softClipCurve() {
+    if (softCurve) return softCurve;
+    var n = 2048, c = new Float32Array(n), knee = 0.8;
+    for (var i = 0; i < n; i++) {
+      var x = i / (n - 1) * 2 - 1, a = Math.abs(x);
+      // ต่ำกว่า knee = ผ่านตรง ๆ · สูงกว่า = โค้งเข้าหา 1 (ไม่เกิน)
+      var y = a <= knee ? a : knee + (1 - knee) * Math.tanh((a - knee) / (1 - knee));
+      c[i] = x < 0 ? -y : y;
+    }
+    return (softCurve = c);
+  }
+
+  function _applyVolume(p, instant) {
+    if (!p || !p.ctx) return;
+    var t = p.ctx.currentTime;
+    var set = function (node, value) {
+      if (!node) return;
+      if (instant || !node.gain.setTargetAtTime) node.gain.value = value;
+      else node.gain.setTargetAtTime(value, t, 0.015);   // เปลี่ยนนุ่ม ๆ ไม่มีเสียงคลิก
+    };
+    // หลายแนวดังพร้อมกัน: ลดความดังรวมไม่ให้เสียงแตก
+    set(p.out, _gainOf(VOLUME.master) * HEADROOM * (p.multi ? 0.6 : 1));
+    Object.keys(p.bus).forEach(function (k) { set(p.bus[k], _gainOf(VOLUME[k])); });
+  }
+
+  function setVolume(name, pct) {
+    if (!(name in VOLUME)) return;
+    VOLUME[name] = Math.max(0, Math.min(VOL_MAX, Number(pct) || 0));
+    try { localStorage.setItem('volume', JSON.stringify(VOLUME)); } catch (e) {}
+    _applyVolume(player, false);
+  }
+  function getVolume(name) { return name ? VOLUME[name] : Object.assign({}, VOLUME); }
 
   // ===== เปลี่ยนเสียงขณะเล่น: คีย์ / ช่วงทบเสียง / คลื่นเสียง / เครื่องดนตรี =====
   // ตรวจทุกรอบจัดคิว โน้ตที่จัดคิวไปแล้ว (ไม่เกิน LOOKAHEAD) เล่นเสียงเดิม ตั้งแต่โน้ตถัดไปใช้เสียงใหม่
@@ -478,17 +558,19 @@ var rtttlPlay = (function () {
   }
 
   // ===== เครื่องประกอบจังหวะ (เสียงสังเคราะห์แบบ General MIDI) =====
-  // โน้ต c (พิมพ์ 1) / d (พิมพ์ 2): ฉิ่ง 1 = Open Triangle, 2 = Mute Triangle · กลองแขก 1 = Bass Drum, 2 = Conga
+  // โน้ต c d e f (พิมพ์ 1 2 3 4): ฉิ่ง 1 = Open Triangle, 2 = Mute Triangle · กลองแขก 1 = Low Conga, 2 = Bass Drum, 3 = Hi Bongo, 4 = Mute Hi Conga
   var KIT_SOUNDS = {
     ching: { c: 'openTriangle', d: 'muteTriangle' },
-    klong: { c: 'bassDrum', d: 'conga' }
+    klong: { c: 'lowConga', d: 'bassDrum', e: 'hiBongo', f: 'muteHiConga' }
   };
   function _scheduleDrum(p, kit, item, when) {
     if (item.note === 'p' || item.note === 'r') return;
     var name = KIT_SOUNDS[kit] && KIT_SOUNDS[kit][item.note.replace('#', '')];
-    if (name) _drum(p.ctx, p.out, name, when);
+    if (name) _drum(p.ctx, p.bus[kit] || p.out, name, when);
   }
   function _drum(ctx, out, name, t) {
+    // ชุดกลองกลาง (script/drumkit.js) ใช้ร่วมกับหน้าทดสอบเสียง · ไม่มีไฟล์นั้น = ใช้เสียงด้านล่าง
+    if (window.DrumKit && DrumKit.play(ctx, out, name, t)) return;
     var g = ctx.createGain();
     g.connect(out);
     var tone = function (type, f0, f1, sweep, end) {
@@ -505,10 +587,23 @@ var rtttlPlay = (function () {
       g.gain.setValueAtTime(1, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
       tone('sine', 140, 48, 0.12, 0.42);
-    } else if (name === 'conga') {
+    } else if (name === 'lowConga') {
+      // GM 64: กลองหนังเสียงต่ำ ก้องพอประมาณ
       g.gain.setValueAtTime(0.8, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-      tone('sine', 230, 190, 0.05, 0.32);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      tone('sine', 200, 165, 0.06, 0.34);
+    } else if (name === 'hiBongo') {
+      // GM 60: เสียงสูง สั้น แหลม
+      g.gain.setValueAtTime(0.7, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      tone('sine', 440, 400, 0.03, 0.16);
+      tone('triangle', 880, 800, 0.02, 0.05);
+    } else if (name === 'muteHiConga') {
+      // GM 62: กลองเสียงสูงแบบอุดหน้า (ตบเบา ๆ เสียงด้าน สั้นมาก)
+      g.gain.setValueAtTime(0.75, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      tone('sine', 330, 290, 0.02, 0.09);
+      tone('triangle', 660, 600, 0.01, 0.04);
     } else {
       // triangle: เสียงโลหะแหลมหลายความถี่ · open = ก้องยาว, mute = สั้น (จับไว้)
       var len = name === 'openTriangle' ? 1.4 : 0.09;
@@ -528,7 +623,7 @@ var rtttlPlay = (function () {
       src.buffer = smp.buffer;
       src.playbackRate.value = smp.rate;
       src.connect(gain);
-      gain.connect(p.out);
+      gain.connect(p.bus.melody);
       var ring = Soundfont.info(p.instrument).ring
         ? Math.min(smp.buffer.duration / smp.rate, noteDuration + Soundfont.RING_TIME)
         : noteDuration;
@@ -540,16 +635,42 @@ var rtttlPlay = (function () {
       var osc = ctx.createOscillator();
       osc.type = p.instrument ? 'sine' : p.waveType;   // เครื่องดนตรีที่ไม่มีไฟล์เสียงโน้ตนั้น ใช้ sine แทน
       osc.frequency.value = item.frequency;
-      osc.connect(p.out);
+      osc.connect(p.bus.melody);
       osc.start(when);
       osc.stop(when + noteDuration);
     }
   }
 
+  // เวลาของเสียงที่ "ได้ยิน" อยู่ตอนนี้ (นาฬิกาเดียวกับที่จัดคิวเสียง)
+  // ctx.currentTime = เวลาที่ระบบกำลังประมวลผลเสียง ซึ่งยังต้องผ่านบัฟเฟอร์และลำโพงอีกช่วงหนึ่ง
+  // (สาย/ลำโพงในเครื่อง ~10–50 ms, หูฟังบลูทูธ ~100–300 ms) จึงหักความหน่วงนี้ออก ไม่ให้ไฮไลต์นำหน้าเสียง
+  // ชดเชยเพิ่มเอง (ms): บางเครื่อง/หูฟังบลูทูธรายงานความหน่วงไม่ครบ · บวก = ไฮไลต์ช้าลง
+  var hlDelay = 0;
+  try { hlDelay = Number(localStorage.getItem('hlDelay')) || 0; } catch (e) {}
+  function setHighlightDelay(ms) {
+    hlDelay = Math.max(-500, Math.min(1000, Number(ms) || 0));
+    try { localStorage.setItem('hlDelay', String(hlDelay)); } catch (e) {}
+  }
+  function getHighlightDelay() { return hlDelay; }
+
+  function _heardTime(ctx) {
+    return _outputTime(ctx) - hlDelay / 1000;
+  }
+  function _outputTime(ctx) {
+    if (ctx.getOutputTimestamp) {
+      var ts = ctx.getOutputTimestamp();
+      if (ts && ts.contextTime > 0 && ts.performanceTime > 0 && window.performance) {
+        var t = ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
+        if (t <= ctx.currentTime && t > ctx.currentTime - 1) return t;
+      }
+    }
+    return ctx.currentTime - (ctx.baseLatency || 0) - (ctx.outputLatency || 0);
+  }
+
   function _syncHighlight(p) {
     if (shouldStop || p !== player) return;
 
-    var now = p.ctx.currentTime;
+    var now = _heardTime(p.ctx);
     var active = p.voices.map(function (v) {
       var timeline = v.timeline;
       // ตัดช่วงที่เล่นผ่านไปแล้วทิ้ง
@@ -579,7 +700,11 @@ var rtttlPlay = (function () {
     parse: parse,
     play: play,
     stop: stop,
-    setTempo: setTempo
+    setTempo: setTempo,
+    setVolume: setVolume,
+    getVolume: getVolume,
+    setHighlightDelay: setHighlightDelay,
+    getHighlightDelay: getHighlightDelay
   };
 })();
 

@@ -1053,6 +1053,15 @@
     }
     .field > span { color: var(--text); }
     .field select { width: 150px; }
+    /* ---------- ระดับเสียง ---------- */
+    .vol-row { display: grid; grid-template-columns: 78px 1fr 40px; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; cursor: pointer; }
+    .vol-row span { color: var(--text); }
+    .vol-row input[type="range"] { width: 100%; margin: 0; cursor: pointer; }
+    .vol-row output { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+    .vol-others { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+    .vol-others[hidden] { display: none; }
+    .hl-delay { margin-top: 8px; grid-template-columns: 78px 1fr 56px; }
+    .vol-sub { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     /* ---------- แผงแบบอักษร: กลุ่ม ระบบ / ชื่อเพลง / โน้ตดนตรี ---------- */
     .font-group { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
     .font-group h4 { margin: 0 0 6px; font-size: 14px; }
@@ -1716,6 +1725,23 @@
             </optgroup>
           </select>
         </div>
+
+        <!-- ระดับเสียง (ความดัง): ค่าเก็บใน localStorage 'volume' โดย rtttl.js · เปลี่ยนขณะเล่นได้ -->
+        <h4>ระดับเสียง</h4>
+        <div class="vol-list">
+          <label class="vol-row"><span>เสียงหลัก</span><input type="range" min="0" max="200" step="1" data-vol="master"><output></output></label>
+          <label class="vol-row"><span>เครื่องดนตรี</span><input type="range" min="0" max="200" step="1" data-vol="melody"><output></output></label>
+          <!-- เครื่องดนตรีอื่น: แสดงเมื่อเพิ่มเครื่องดนตรีจาก ＋ เพิ่มเครื่องดนตรี (แถบ a4) -->
+          <div class="vol-others" id="volOthers" hidden>
+            <div class="vol-sub">เครื่องประกอบจังหวะ</div>
+            <label class="vol-row"><span>ฉิ่ง</span><input type="range" min="0" max="200" step="1" data-vol="ching"><output></output></label>
+            <label class="vol-row"><span>กลองแขก</span><input type="range" min="0" max="200" step="1" data-vol="klong"><output></output></label>
+          </div>
+        </div>
+        <!-- ไฮไลต์ไม่ตรงเสียง (เช่น หูฟังบลูทูธ): เลื่อนเวลาไฮไลต์ · เก็บใน localStorage 'hlDelay' โดย rtttl.js -->
+        <label class="vol-row hl-delay" title="ไฮไลต์มาก่อนเสียง = เลื่อนไปทางขวา (ช้าลง) · ดับเบิลคลิก = 0">
+          <span>เวลาไฮไลต์</span><input type="range" min="-300" max="600" step="10" id="hlDelay"><output></output>
+        </label>
       </div>
 
       <!-- ธีม -->
@@ -2012,6 +2038,7 @@
   <script src="./script/keyboard.js"></script>
   <script src="./script/theme.js"></script>
   <script src="./script/soundfont.js"></script>
+  <script src="./script/drumkit.js"></script>
   <script src="./script/rtttl.js"></script>
 
   <script>
@@ -2715,6 +2742,7 @@
       renderOverlays();
       if (a4GridOn && !gridCommitting) renderGrid();   // ตารางโน้ต: แหล่งข้อมูลเปลี่ยนจากที่อื่น
       if (window.renderRhythm) renderRhythm();         // หน้าเครื่องประกอบจังหวะ (ถ้าเปิดอยู่)
+      if (window.updateVolumeRows) updateVolumeRows();   // ช่องระดับเสียงฉิ่ง/กลองแขก
     }
     function saveA4ToThm() {
       const title = fieldText(a4One.title.field).replace(/[:\n]/g, " ").trim() + a4Paren;
@@ -4432,9 +4460,9 @@
       <button type="button" class="rhythm-play" data-act="stop" title="หยุด">◼</button>
       <button type="button" class="rhythm-close" title="ปิดกระดาษเครื่องประกอบจังหวะ (โน้ตยังเก็บไว้ เปิดใหม่ได้ที่ ＋ เพิ่มเครื่องดนตรี)" aria-label="ปิด">✕</button></div>
       <div class="rhythm-page"><h2 class="rhythm-title"></h2>
-      <p class="rhythm-help">พิมพ์ 1, 2 หรือ - ในแต่ละห้อง (ห้องละ 4 จังหวะย่อย ใช้ [ ] ได้เหมือนโน้ตเพลง) พิมพ์ต่อกันได้เลย · เว้นวรรค = ห้องถัดไป · Enter = บรรทัดถัดไป<br>
+      <p class="rhythm-help">พิมพ์ 1–4 หรือ - ในแต่ละห้อง (ห้องละ 4 จังหวะย่อย ใช้ [ ] ได้เหมือนโน้ตเพลง) พิมพ์ต่อกันได้เลย · เว้นวรรค = ห้องถัดไป · Enter = บรรทัดถัดไป<br>
       เลือกหลายห้อง: ลากเมาส์ / Shift+คลิก / Shift+ลูกศร แล้ว Ctrl+C คัดลอก · Ctrl+X ตัด · Ctrl+V วาง · Delete ลบ<br>
-      ฉิ่ง: 1 = Open Triangle, 2 = Mute Triangle · กลองแขก: 1 = Bass Drum, 2 = Conga</p>
+      ฉิ่ง: 1 = Open Triangle, 2 = Mute Triangle · กลองแขก: 1 = Low Conga, 2 = Bass Drum, 3 = Hi Bongo, 4 = Mute Hi Conga · <a href="./drum-test.html" target="_blank" rel="noopener">ฟังเสียงกลองทั้งหมด ↗</a></p>
       <div class="rhythm-lines"></div></div>`;
     sheetMain.appendChild(rhythmSheet);
     const rhythmLines = rhythmSheet.querySelector(".rhythm-lines");
@@ -4506,9 +4534,10 @@
       });
     };
 
-    // แป้นพิมพ์ไทย: ๅ ๑ = 1, / ๒ = 2, ข = - (ตำแหน่งปุ่มเดียวกับ 1 2 -)
-    const RH_KEYS = { "ๅ": "1", "๑": "1", "/": "2", "๒": "2", "ข": "-" };
-    const rhClean = t => [...t].map(c => RH_KEYS[c] || c).filter(c => /[12\-x\[\]{}]/.test(c)).join("");
+    // แป้นพิมพ์ไทย: ๅ ๑ = 1, / ๒ = 2, ๓ = 3, ภ ๔ = 4, ข = - (ตำแหน่งปุ่มเดียวกับ 1 2 4 -)
+    // (ปุ่ม 3 บนแป้นไทยให้ "-" ซึ่งเป็นตัวหยุด จึงใช้ ๓ หรือสลับเป็นแป้นอังกฤษ)
+    const RH_KEYS = { "ๅ": "1", "๑": "1", "/": "2", "๒": "2", "๓": "3", "ภ": "4", "๔": "4", "ข": "-" };
+    const rhClean = t => [...t].map(c => RH_KEYS[c] || c).filter(c => /[1-4\-x\[\]{}]/.test(c)).join("");
     function saveRhythm() {
       const lines = [];
       rhythmLines.querySelectorAll(".rhythm-line table").forEach(table => {
@@ -4760,7 +4789,30 @@
       if (!open) rhythmDismissed = a4Rhythm;
       if (open) renderRhythm();
       if (typeof renderOverlays === "function") renderOverlays();
+      updateVolumeRows();
     }
+
+    // ===== ระดับเสียง: เสียงหลัก / เครื่องดนตรี / เครื่องดนตรีอื่น (ฉิ่ง, กลองแขก) =====
+    const volInputs = [...document.querySelectorAll("input[data-vol]")];
+    const volShow = inp => { inp.nextElementSibling.textContent = inp.value + "%"; inp.style.setProperty("--v", inp.value + "%"); };
+    volInputs.forEach(inp => {
+      inp.value = rtttlPlay.getVolume(inp.dataset.vol);
+      volShow(inp);
+      inp.addEventListener("input", () => { rtttlPlay.setVolume(inp.dataset.vol, inp.value); volShow(inp); });
+      inp.addEventListener("dblclick", () => { inp.value = 100; inp.dispatchEvent(new Event("input")); });   // ดับเบิลคลิก = 100%
+    });
+    const hlBox = document.getElementById("hlDelay");
+    const hlShow = () => { hlBox.nextElementSibling.textContent = (hlBox.value > 0 ? "+" : "") + hlBox.value + " ms"; };
+    hlBox.value = rtttlPlay.getHighlightDelay();
+    hlShow();
+    hlBox.addEventListener("input", () => { rtttlPlay.setHighlightDelay(hlBox.value); hlShow(); });
+    hlBox.addEventListener("dblclick", () => { hlBox.value = 0; hlBox.dispatchEvent(new Event("input")); });
+    // ช่องฉิ่ง/กลองแขก: แสดงเมื่อเพิ่มเครื่องประกอบจังหวะแล้ว (เปิดกระดาษอยู่ หรือเพลงมีโน้ตจังหวะ)
+    function updateVolumeRows() {
+      document.getElementById("volOthers").hidden = rhythmSheet.hidden && !a4Rhythm.trim();
+    }
+    updateVolumeRows();
+    window.updateVolumeRows = updateVolumeRows;
     // คลิก/แตะแผ่นที่อยู่หลัง (ขอบบนที่โผล่) = สลับแผ่น · ✕ = ปิดหน้าเครื่องประกอบจังหวะ
     const rhythmSwap = e => {
       if (rhythmSheet.hidden || document.body.dataset.editMode !== "wysiwyg" || document.body.dataset.present) return null;

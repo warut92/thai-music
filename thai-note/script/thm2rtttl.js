@@ -40,6 +40,7 @@ function thaiToRtttlNotes(note) {
   note = note.replace(/\n/g, '');
   note = note.replace(/\//g, '');
   note = note.replace(/\,/g, '');
+  note = note.replace(/\*/g, '');   // * = เครื่องหมายกำกับ ไม่มีเสียง (ไม่นับในการแทรกช่องว่างเช่นกัน)
 
   //ลบ string ที่อยู่ในวงเล็บ คือเราจะไม่แปลงอะไรในวงเล็บ ก็เลยต้องลบทิ้งเสีย
   note = note.replace(/ *\([^)]*\) */g, "");
@@ -138,10 +139,25 @@ function padRests(units) {
   return out.join(",");
 }
 
+// ตัดแนว rtttl ให้เหลือช่วง [from, from + len) (หน่วย 1/96 ตัวกลม) · โน้ตที่คร่อมขอบช่วงกลายเป็นตัวหยุด
+function cropRtttl(rtttl, from, len) {
+  const i = rtttl.lastIndexOf(":");
+  const out = [];
+  let pos = 0;
+  const end = from + len;
+  rtttl.slice(i + 1).split(",").forEach(t => {
+    const u = rtttlUnits(t);
+    const a = Math.max(pos, from), b = Math.min(pos + u, end);
+    if (b - a > 0.01) out.push(a === pos && b === pos + u ? t : padRests(b - a));
+    pos += u;
+  });
+  return rtttl.slice(0, i + 1) + (out.filter(Boolean).join(",") || "r");
+}
+
 // ===== เครื่องประกอบจังหวะ (ฉิ่ง 1 บรรทัด, กลองแขก 2 บรรทัด) =====
 // เก็บในหัวเพลง (#rhythm ...) ค่าเข้ารหัสแบบเดียวกับ (#composer ...)
 //   หนึ่งบรรทัดต่อบรรทัดโน้ตเพลง (โน้ต 2 บรรทัด = ต่อคู่บรรทัด): "ฉิ่ง|กลองแขก 1|กลองแขก 2" ห้องคั่นด้วยช่องว่าง
-// ตัวโน้ต: 1, 2, - (และ [ ] { } แบบโน้ตเพลง) · ฉิ่ง 1 = Open Triangle 2 = Mute Triangle · กลองแขก 1 = Bass Drum 2 = Conga
+// ตัวโน้ต: 1, 2, - (และ [ ] { } แบบโน้ตเพลง) · ฉิ่ง 1 = Open Triangle 2 = Mute Triangle · กลองแขก 1 = Low Conga 2 = Bass Drum 3 = Hi Bongo 4 = Mute Hi Conga
 const RHYTHM_ROWS = [
   { key: "ching", label: "ฉิ่ง", kit: "ching" },
   { key: "klong1", label: "กลองแขก", kit: "klong" },
@@ -175,9 +191,9 @@ function rhythmVoices(rhythm, units, head) {
     let hit = false;
     const parts = units.map((u, i) => {
       const rooms = rhythm[i] ? rhythm[i][r] : [];
-      // 1 → ด, 2 → ร แล้วใช้กฎความยาวเดียวกับโน้ตเพลง (ห้องว่าง = หยุด 4 จังหวะย่อย)
-      const txt = rooms.map(x => x.replace(/[^12\-x\[\]{}]/g, "") || "----").join(" ").replace(/1/g, "ด").replace(/2/g, "ร");
-      if (/[ดร]/.test(txt)) hit = true;
+      // 1 → ด, 2 → ร, 3 → ม, 4 → ฟ แล้วใช้กฎความยาวเดียวกับโน้ตเพลง (ห้องว่าง = หยุด 4 จังหวะย่อย)
+      const txt = rooms.map(x => x.replace(/[^1-4\-x\[\]{}]/g, "") || "----").join(" ").replace(/[1-4]/g, d => "ดรมฟ"[d - 1]);
+      if (/[ดรมฟ]/.test(txt)) hit = true;
       let list = thaiToRtttlNotes(txt);
       const diff = u - rtttlUnits(list);
       if (diff > 0.01) list = [list, padRests(diff)].filter(Boolean).join(",");
@@ -245,9 +261,17 @@ function convert() {
     document.getElementById('rtttl').value = songName + head + thaiToRtttlNotes(note);
     document.getElementById('rtttl1').value = songName + head + "p";
     window.thmVoices = [document.getElementById('rtttl').value];
-    // เครื่องประกอบจังหวะเล่นพร้อมเพลงเมื่อเล่นตั้งแต่ต้น (มีจุดเริ่มเล่น ">" = เล่นเฉพาะโน้ตเพลง)
+    // เครื่องประกอบจังหวะเล่นพร้อมเพลงเสมอ · มีจุดเริ่ม/หยุดเล่น ">" = ตัดฉิ่ง/กลองให้ตรงช่วงเดียวกับโน้ตเพลง
     const rhythm = rhythmFromHeader(thmtextarea.value);
-    if (rhythm.length && !pureNote.includes(">")) window.thmVoices.push(...rhythmVoices(rhythm, songLineUnits(pureNote, false), head));
+    if (rhythm.length) {
+      let voices = rhythmVoices(rhythm, songLineUnits(pureNote.replace(/>/g, ""), false), head);
+      if (splitedNote.length > 1) {
+        const from = rtttlUnits(thaiToRtttlNotes(splitedNote[0]));
+        const len = rtttlUnits(thaiToRtttlNotes(note));
+        voices = voices.map(v => Object.assign({}, v, { rtttl: cropRtttl(v.rtttl, from, len) }));
+      }
+      window.thmVoices.push(...voices);
+    }
   }
 }
 
