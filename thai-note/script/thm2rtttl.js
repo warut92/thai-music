@@ -22,10 +22,30 @@ function twoLineTang(text) {
   const head = i < 0 ? "" : text.slice(0, i);   // รวม (#composer ...) ของโหมดพิมพ์โน้ต
   return TWO_LINE_TANG.find(t => head.includes(t)) || null;
 }
+// ===== โน้ตตัวเลข =====
+// 1–7 = ด ร ม ฟ ซ ล ท, 8 = ดํ, 9 = รํ · ตามหลังด้วย * หรือ + = เสียงสูง, . = เสียงต่ำ (เช่น 5* = ซํ, 6. = ลฺ)
+// ตรวจสอบอัตโนมัติ: ตัวเลขที่อยู่นอกวงเล็บ ( ) ถือเป็นตัวโน้ต จึงใช้ปนกับโน้ตตัวอักษรได้
+// (ข้อความในวงเล็บ เช่น ความเร็ว (100) หรือ (ท่อน 1) ไม่ถูกแปลง)
+const NUM_NOTE = { 1: "ด", 2: "ร", 3: "ม", 4: "ฟ", 5: "ซ", 6: "ล", 7: "ท", 8: "ดํ", 9: "รํ" };
+const NUM_NOTE_RE = /\([^)]*\)|([1-9])([*+.]*)/g;
+function hasNumberNotes(text) {
+  return /[1-9]/.test(String(text || "").replace(/\([^)]*\)/g, ""));
+}
+function numberToThaiNotes(text) {
+  text = String(text || "");
+  if (!hasNumberNotes(text)) return text;
+  return text.replace(NUM_NOTE_RE, (m, d, mods) => {
+    if (!d) return m;   // ข้อความในวงเล็บ
+    return NUM_NOTE[d] + mods.replace(/[*+]/g, "\u0E4D").replace(/\./g, "\u0E3A");
+  });
+}
+window.hasNumberNotes = hasNumberNotes;
+window.numberToThaiNotes = numberToThaiNotes;
+
 // บรรทัดที่มีโน้ต (ไม่นับบรรทัดว่าง บรรทัด //ข้อความ และข้อความในวงเล็บ) — index.html ใช้กฎเดียวกันตอนไฮไลต์
 function isNoteLine(line) {
   if (/^[ \t]*\/\//.test(line)) return false;
-  return /[ดรมฟซลทx-]/.test(line.replace(/\([^)]*\)/g, ""));
+  return /[ดรมฟซลทx1-9-]/.test(line.replace(/\([^)]*\)/g, ""));
 }
 window.twoLineTang = twoLineTang;
 window.isNoteLine = isNoteLine;
@@ -36,6 +56,8 @@ function thaiToRtttlNotes(note) {
   // console.log(note);
   // บรรทัด "//ข้อความ" (เช่น //กลับต้น) = ข้อความกำกับ ไม่ถูกเล่น (ต้องตัดก่อนลบขึ้นบรรทัด)
   note = note.replace(/^[ \t]*\/\/.*$/gm, '');
+  // โน้ตตัวเลข (1–9, * + .) → โน้ตตัวอักษร ก่อนตัดเครื่องหมาย * ที่ไม่มีเสียงทิ้ง
+  note = numberToThaiNotes(note);
   note = note.replace(/\s/g, '');
   note = note.replace(/\n/g, '');
   note = note.replace(/\//g, '');
@@ -113,7 +135,6 @@ note = note.replace(/\{((?:[ดรมฟซลท][ํฺ]?[#b]?){3})\}/g, (matc
            + tail.map(l => token(l, 'p', 5)).join('');
     })
     .replace(/-+|x+/g, m => split(m.length).map(l => token(l, 'p', 5)).join(''));
-    console.log(note);
   note = note.replace(/''8/g, "32")
   note = note.replace(/'8/g, "16")
 

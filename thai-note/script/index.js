@@ -373,29 +373,58 @@ document.addEventListener("DOMContentLoaded", function () {
       updateButton();
     });
   
+    // ===== แปลง 8 9 → 1* 2* (สำหรับพิมพ์โน้ตตัวเลข) =====
+    // ทำงานเมื่อปิด "แปลงโน้ต Auto" (ถ้าเปิดอยู่ 8 9 แปลงเป็น ดํ รํ อยู่แล้ว)
+    // ปุ่มสร้างด้วย JS เพราะทุก <button> ที่มีตอนโหลดถูกผูกให้แทรกข้อความลงช่องโน้ต
+    const NUM_HIGH = { '8': '1*', '9': '2*' };
+    let num89 = true;
+    try { num89 = localStorage.getItem("num89Convert") !== "0"; } catch (e) {}
+    const num89Field = document.createElement("div");
+    num89Field.className = "field";
+    num89Field.innerHTML = '<span>แปลง 8 9 → <span class="ndot-raw">1* 2*</span><span class="ndot-demo">1<span class="ndot hi">*</span> 2<span class="ndot hi">*</span></span> <abbr class="info" title="สำหรับพิมพ์โน้ตตัวเลข: กด 8 ได้ 1* (ดํ) กด 9 ได้ 2* (รํ) · ทำงานเมื่อปิดแปลงโน้ต Auto">i</abbr></span>';
+    const num89Btn = document.createElement("button");
+    num89Btn.type = "button";
+    num89Btn.id = "toggleNum89";
+    num89Field.appendChild(num89Btn);
+    toggleBtn.closest(".field").after(num89Field);
+    function updateNum89() {
+      num89Btn.textContent = num89 ? "✔ เปิด" : "✘ ปิด";
+      num89Btn.setAttribute("aria-pressed", String(num89));
+    }
+    num89Btn.addEventListener("click", function () {
+      num89 = !num89;
+      try { localStorage.setItem("num89Convert", num89 ? "1" : "0"); } catch (e) {}
+      updateNum89();
+    });
+    updateNum89();
+
     // Keydown logic (only if enabled)
     document.addEventListener('keydown', function (event) {
-      if (!isEnabled) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const map = isEnabled ? keyMap : (num89 ? NUM_HIGH : null);
+      if (!map) return;
   
-      if (keyMap[event.key]) {
+      if (map[event.key]) {
         // โหมดพิมพ์โน้ต: ช่องอื่นบนหน้า A4 (ชื่อเพลง, ผู้ประพันธ์ ฯลฯ) พิมพ์ตัวเลขได้ตามปกติ
         // (ยกเว้นช่องในตารางโน้ต)
         if (event.target.isContentEditable && event.target.dataset.part !== "notes" && !event.target.closest(".a4-grid")) return;
+        // แปลง 8 9: เฉพาะช่องโน้ต (#thm, ช่องโน้ตบนหน้า A4, ตารางโน้ต) ช่องอื่นพิมพ์ 8 9 ได้ตามปกติ
+        if (map === NUM_HIGH && !event.target.isContentEditable && event.target !== thm) return;
 
         event.preventDefault();
 
         // ช่องพิมพ์โน้ตบนหน้า A4: แทรกที่ตำแหน่งเคอร์เซอร์ (input event จะซิงก์กลับไปที่ #thm เอง)
         if (event.target.isContentEditable) {
           // ค่าโน้ต 1/2, 1/4 ที่เลือกในแถบบนหน้า A4: ใส่ ' หรือ '' นำหน้า
-          if (window.insertNoteText) window.insertNoteText(event.target, keyMap[event.key]);
-          else document.execCommand("insertText", false, keyMap[event.key]);
+          if (window.insertNoteText) window.insertNoteText(event.target, map[event.key]);
+          else document.execCommand("insertText", false, map[event.key]);
           return;
         }
 
         const start = thm.selectionStart;
         const end = thm.selectionEnd;
         const text = thm.value;
-        const insertChar = keyMap[event.key];
+        const insertChar = map[event.key];
   
         thm.value = text.slice(0, start) + insertChar + text.slice(end);
         thm.selectionStart = thm.selectionEnd = start + insertChar.length;
