@@ -1,5 +1,5 @@
 // =====================================================================
-// คีย์บอร์ดบนจอ: โน้ต (ดรมฟ) / ไทย (เกษมณี) / อังกฤษ (QWERTY)
+// คีย์บอร์ดบนจอ: โน้ต (ดรมฟ) / ไทย (เกษมณี) / อังกฤษ (QWERTY) / เครื่องประกอบจังหวะ (1 2 3 4 -)
 // หน้าตาและวิธีจัดผังตาม SyyDai IME (https://syydai.gitlab.io/ime/):
 //  - ผังแป้นเป็นข้อมูล อ้างอิงตำแหน่งแป้นด้วย KeyboardEvent.code → [ปกติ, Shift]
 //  - จอกว้าง ≥ 500px ใช้กริด 52 คอลัมน์แบบ PC (แถวเหลื่อม, Enter สูง 2 แถว)
@@ -67,6 +67,12 @@
   const noteBox = document.getElementById("kbNote");
   const noteNav = document.getElementById("kbNoteNav");
   const textBox = document.getElementById("kbText");
+  // ผังเครื่องประกอบจังหวะ (ฉิ่ง / กลองแขก): 1 2 3 4 - · ใช้เมื่อเคอร์เซอร์อยู่ในห้องของหน้าเครื่องประกอบจังหวะ
+  const rhythmBox = document.createElement("div");
+  rhythmBox.className = "kb-layout";
+  rhythmBox.id = "kbRhythm";
+  rhythmBox.hidden = true;
+  textBox.after(rhythmBox);
   const narrow = window.matchMedia("(max-width: 499px)");
   const touch = window.matchMedia("(pointer: coarse)");
 
@@ -236,22 +242,112 @@
     kb.querySelectorAll("button.pressed").forEach(b => b.classList.remove("pressed"));
   }, true));
 
+  // ---------- ผังเครื่องประกอบจังหวะ ----------
+  // ใต้ตัวเลขแสดงเสียงของแถวที่เคอร์เซอร์อยู่ (ฉิ่ง / กลองแขก) ตามคำอธิบายในหน้าเครื่องประกอบจังหวะ
+  const RH_SOUNDS = {
+    ching: { 1: "Open Triangle", 2: "Mute Triangle" },
+    klong: { 1: "Low Conga", 2: "Bass Drum", 3: "Hi Bongo", 4: "Mute Hi Conga" },
+  };
+  const rhKeys = document.createElement("div");
+  rhKeys.className = "kb-rh-keys";
+  ["1", "2", "3", "4", "-"].forEach(v => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "bntKb kb-rh-key";
+    b.dataset.rh = v;
+    b.innerHTML = '<span class="kb-rh-main"></span><span class="kb-rh-hint"></span>';
+    b.querySelector(".kb-rh-main").textContent = v;
+    rhKeys.appendChild(b);
+  });
+  const rhTools = document.createElement("div");
+  rhTools.className = "kb-rh-tools";
+  [[" ", "⎵ ห้องถัดไป", "เว้นวรรค = ห้องถัดไป"], ["\n", "↵ บรรทัดถัดไป", "Enter = บรรทัดถัดไป"], ["Backspace", "⌫ ลบ", "ลบ"]].forEach(([v, label, title]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "bntKb";
+    b.dataset.rh = v;
+    b.textContent = label;
+    b.title = title;
+    rhTools.appendChild(b);
+  });
+  const rhNav = document.createElement("div");
+  rhNav.className = "kb-navrow";
+  rhythmBox.append(rhKeys, rhTools, rhNav);
+
+  let rhTarget = null, rhRange = null;   // ห้องที่จะพิมพ์ลง และตำแหน่งเคอร์เซอร์ล่าสุดในห้องนั้น
+  const rhCellOf = el => el && el.closest && el.closest(".rhythm-sheet td[contenteditable]");
+  function paintRhythmHints() {
+    const kit = rhTarget && rhTarget.dataset.r === "0" ? "ching" : "klong";
+    rhKeys.querySelectorAll(".kb-rh-key").forEach(b => {
+      const hint = RH_SOUNDS[kit][b.dataset.rh] || (b.dataset.rh === "-" ? "ยาว/หยุด" : "");
+      b.querySelector(".kb-rh-hint").textContent = hint;
+      b.classList.toggle("kb-rh-unused", !hint);   // ฉิ่งมีแค่ 1 2
+    });
+  }
+  function rhFocus() {
+    const t = rhTarget && rhTarget.isConnected ? rhTarget : rhCellOf(document.activeElement);
+    if (!t) return null;
+    if (document.activeElement !== t) t.focus({ preventScroll: true });
+    const sel = getSelection();
+    if (rhRange && t.contains(rhRange.startContainer) && !(sel.rangeCount && t.contains(sel.anchorNode))) {
+      sel.removeAllRanges();
+      sel.addRange(rhRange);
+    }
+    return t;
+  }
+  // ส่งปุ่มให้ตัวจัดการของห้องก่อน (เว้นวรรค / Enter / Backspace ที่ต้นห้อง = ย้ายห้อง, มีช่วงที่เลือก = ลบทั้งช่วง)
+  function rhPress(v) {
+    const t = rhFocus();
+    if (!t) return;
+    if (v === " " || v === "\n") { sendKey(t, v === " " ? " " : "Enter"); return; }
+    if (v === "Backspace") { if (sendKey(t, "Backspace")) document.execCommand("delete"); return; }
+    document.execCommand("insertText", false, v);   // ห้องจัดกลุ่ม/ล้นไปห้องถัดไปเองใน input
+  }
+  rhythmBox.addEventListener("click", e => {
+    const b = e.target.closest("button[data-rh]");
+    if (!b) return;
+    if (b.dataset.rh === "Backspace" && e.detail !== 0) return;   // ใช้ pointerdown (กดค้างลบต่อเนื่อง)
+    rhPress(b.dataset.rh);
+  });
+  rhythmBox.addEventListener("pointerdown", e => {
+    if (!e.target.closest('button[data-rh="Backspace"]')) return;
+    rhPress("Backspace");
+    repeatT = setTimeout(() => { repeatT = setInterval(() => rhPress("Backspace"), 60); }, 400);
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => rhythmBox.addEventListener(t, stopRepeat));
+
   // ---------- เลือกผัง ----------
+  // "rhythm" = ผังชั่วคราวขณะอยู่ในห้องเครื่องประกอบจังหวะ (ไม่บันทึกเป็นผังที่เลือก) ออกจากห้องแล้วกลับผังเดิม
+  let beforeRhythm = null;
   function setLayout(id) {
-    if (id !== "note" && !LAYOUTS[id]) id = "note";
+    if (id !== "note" && id !== "rhythm" && !LAYOUTS[id]) id = "note";
+    if (id !== "rhythm") beforeRhythm = null;
     current = id;
     shift = 0;
     noteBox.hidden = id !== "note";
-    textBox.hidden = id === "note";
+    textBox.hidden = id === "note" || id === "rhythm";
+    rhythmBox.hidden = id !== "rhythm";
     if (id === "note") {
       noteNav.append(lang, hideBtn);
+    } else if (id === "rhythm") {
+      rhNav.append(lang, hideBtn);
+      paintRhythmHints();
     } else {
       buildText();
     }
     lang.querySelectorAll("[data-layout]").forEach(t => t.setAttribute("aria-selected", String(t.dataset.layout === id)));
-    try { localStorage.setItem(STORE_KEY, id); } catch (e) {}
+    if (id !== "rhythm") try { localStorage.setItem(STORE_KEY, id); } catch (e) {}
   }
-  narrow.addEventListener("change", () => { if (current !== "note") buildText(); });
+  function enterRhythm() {
+    if (current === "rhythm") { paintRhythmHints(); return; }
+    beforeRhythm = current;
+    setLayout("rhythm");
+    beforeRhythm = beforeRhythm || "note";
+  }
+  function leaveRhythm() {
+    if (current === "rhythm") setLayout(beforeRhythm || "note");
+  }
+  narrow.addEventListener("change", () => { if (LAYOUTS[current]) buildText(); });
 
   // ---------- เปิด/ปิด: เว้นที่ด้านล่างของหน้าเท่าความสูงคีย์บอร์ด ----------
   const isOpen = () => kb.style.display !== "none";
@@ -297,6 +393,15 @@
   const isNoteField = el => !!el && (el.dataset.part === "notes" ||
     !!(el._g && (el._g.type === "cell" || el._g.type === "ghost" || el._g.type === "newline")));
   document.addEventListener("focusin", e => {
+    const rc = rhCellOf(e.target);
+    if (rc) {   // ห้องเครื่องประกอบจังหวะ: ใช้ผัง 1 2 3 4 -
+      rhTarget = rc;
+      editTarget = null;
+      openOnTouch();
+      enterRhythm();
+      return;
+    }
+    if (!kb.contains(e.target)) { rhTarget = null; if (current === "rhythm") leaveRhythm(); }
     const el = editableOf(e.target);
     if (el) {
       editTarget = el;
@@ -312,8 +417,12 @@
     pane.addEventListener("pointerdown", e => { const el = editableOf(e.target); if (el) noSysKb(el); }, true);
     pane.addEventListener("pointerup", e => { if (editableOf(e.target)) openOnTouch(); });
   }
+  // ห้องเครื่องประกอบจังหวะ (สร้างใหม่ทุกครั้งที่วาด): ไม่ให้แป้นตัวเลขของระบบเด้งบนอุปกรณ์สัมผัส แตะแล้วเปิดคีย์บอร์ดบนจอ
+  document.addEventListener("pointerdown", e => { const td = rhCellOf(e.target); if (td) noSysKb(td); }, true);
+  document.addEventListener("pointerup", e => { if (rhCellOf(e.target)) openOnTouch(); });
   document.addEventListener("selectionchange", () => {
     const sel = getSelection();
+    if (rhTarget && sel.rangeCount && rhTarget.contains(sel.anchorNode)) rhRange = sel.getRangeAt(0).cloneRange();
     if (editTarget && sel.rangeCount && editTarget.contains(sel.anchorNode)) editRange = sel.getRangeAt(0).cloneRange();
     queueRevealCaret();
   });
@@ -410,6 +519,7 @@
 
   let saved = "note";
   try { saved = localStorage.getItem(STORE_KEY) || "note"; } catch (e) {}
+  if (saved === "rhythm") saved = "note";
   setLayout(saved);
   syncOpen();
 })();

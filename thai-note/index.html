@@ -1005,6 +1005,17 @@
     #kbNote .kb-tools-2 .wide { grid-column: span 5; }
     #kbNote .kb-tools-2 .bntKb:not(.wide) { grid-column: span 2; }
     #kbNote .kb-navrow { display: grid; grid-template-columns: minmax(0, 1fr) 64px; grid-auto-rows: var(--kb-row); gap: 3px; }
+    /* ผังเครื่องประกอบจังหวะ (script/keyboard.js): 1 2 3 4 - แป้นใหญ่ + ชื่อเสียงใต้ตัวเลข */
+    #kbRhythm { display: grid; gap: 3px; }
+    #kbRhythm[hidden] { display: none; }
+    #kbRhythm .kb-rh-keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: calc(var(--kb-row) * 1.5); gap: 3px; }
+    #kbRhythm .kb-rh-key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.1; }
+    #kbRhythm .kb-rh-main { font-size: 26px; }
+    #kbRhythm .kb-rh-hint { font-family: var(--font-normal); font-size: 11px; color: var(--kb-l3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    #kbRhythm .kb-rh-key.kb-rh-unused .kb-rh-main { opacity: .45; }
+    #kbRhythm .kb-rh-tools { display: grid; grid-template-columns: 2fr 2fr 1fr; grid-auto-rows: var(--kb-row); gap: 3px; }
+    #kbRhythm .kb-rh-tools .bntKb { font-family: var(--font-normal); font-size: 15px; }
+    #kbRhythm .kb-navrow { display: grid; grid-template-columns: minmax(0, 1fr) 64px; grid-auto-rows: var(--kb-row); gap: 3px; }
 
     /* แถบเลือกผัง (🌐 ดรมฟ | ไทย | EN) และปุ่มซ่อน ▼ */
     .kb-lang { display: flex; gap: 0; min-width: 0; }
