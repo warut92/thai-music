@@ -363,7 +363,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Update button label
     function updateButton() {
-      toggleBtn.textContent = isEnabled ? "✔ แปลงโน้ต Auto" : "✘ แปลงโน้ต Auto";
+      toggleBtn.textContent = isEnabled ? "✔ Auto" : "✘ Auto";
     }
 
     // Toggle function
@@ -381,7 +381,7 @@ document.addEventListener("DOMContentLoaded", function () {
     try { num89 = localStorage.getItem("num89Convert") !== "0"; } catch (e) {}
     const num89Field = document.createElement("div");
     num89Field.className = "field";
-    num89Field.innerHTML = '<span>แปลง 8 9 → <span class="ndot-raw">1* 2*</span><span class="ndot-demo">1<span class="ndot hi">*</span> 2<span class="ndot hi">*</span></span> <abbr class="info" title="สำหรับพิมพ์โน้ตตัวเลข: กด 8 ได้ 1* (ดํ) กด 9 ได้ 2* (รํ) · ทำงานเมื่อปิดแปลงโน้ต Auto">i</abbr></span>';
+    num89Field.innerHTML = '<span>แปลง 8 9 → <span class="ndot-raw">1* 2*</span><span class="ndot-demo">1<span class="ndot hi">*</span> 2<span class="ndot hi">*</span></span> <abbr class="info" title="สำหรับพิมพ์โน้ตตัวเลข: กด 8 ได้ 1* (ดํ) กด 9 ได้ 2* (รํ) · ทำงานเมื่อปิด Auto ของแปลงตัวโน้ต 12 → ดร">i</abbr></span>';
     const num89Btn = document.createElement("button");
     num89Btn.type = "button";
     num89Btn.id = "toggleNum89";
@@ -397,6 +397,28 @@ document.addEventListener("DOMContentLoaded", function () {
       updateNum89();
     });
     updateNum89();
+
+    // ===== พินทุ นิคหิต → จุด (หน้าพิมพ์โน้ต / ตารางโน้ต) =====
+    // แสดง ฺ (พินทุ = เสียงต่ำ) และ ํ (นิคหิต = เสียงสูง) ของโน้ตไทยเป็นจุดดำแบบโน้ตตัวเลข · markup ยังเก็บตัวอักษรเดิม
+    const thDotField = document.createElement("div");
+    thDotField.className = "field";
+    // ป้าย: ตัวอักษรที่พิมพ์ → จุดที่แสดง (แบบเดียวกับ "แปลง 8 9 → 1̇ 2̇") · ด้านขวาแสดงจุดเสมอ (.ndot-demo.always)
+    thDotField.innerHTML = '<span>แปลง ดํ รฺ → <span class="ndot-demo always">ด<span class="ndot hi th">ํ</span> ร<span class="ndot lo th">ฺ</span></span> <abbr class="info" title="หน้าพิมพ์โน้ต: แสดงนิคหิต (ดํ = เสียงสูง) และพินทุ (รฺ = เสียงต่ำ) เป็นจุดดำบน/ใต้ตัวโน้ต · ในไฟล์และ Markup ยังเป็นตัวอักษรเดิม">i</abbr></span>';
+    const thDotBtn = document.createElement("button");
+    thDotBtn.type = "button";
+    thDotBtn.id = "toggleThaiDots";
+    thDotField.appendChild(thDotBtn);
+    num89Field.after(thDotField);
+    function updateThDot() {
+      const on = window.getThaiNoteDots ? window.getThaiNoteDots() : true;
+      thDotBtn.textContent = on ? "✔ เปิด" : "✘ ปิด";
+      thDotBtn.setAttribute("aria-pressed", String(on));
+    }
+    thDotBtn.addEventListener("click", function () {
+      if (window.setThaiNoteDots) window.setThaiNoteDots(!window.getThaiNoteDots());
+      updateThDot();
+    });
+    updateThDot();
 
     // Keydown logic (only if enabled)
     document.addEventListener('keydown', function (event) {
@@ -759,9 +781,10 @@ document.addEventListener("DOMContentLoaded", updateSpaceButton);
 // ตั้งค่าจำนวนกลุ่มอักขระต่อชุด
 const SPACE_EVERY = 4;
 
-// อักขระที่ไม่นับ (นิคหิต, พินทุ, เครื่องหมายแปลงเสียง # b ♯ ♭ และเครื่องหมายที่ไม่ใช่ตัวโน้ต ' > [ ] { } *)
+// อักขระที่ไม่นับ (นิคหิต, พินทุ, เครื่องหมายแปลงเสียง # b ♯ ♭ และเครื่องหมายที่ไม่ใช่ตัวโน้ต ' > [ ] { } * + .)
 // # b ♯ ♭ ต่อท้ายโน้ตตัวก่อนหน้า (ไม่อยู่ใน PREFIX_CHARS) จึงไม่ถูกแยกไปกลุ่มถัดไป
-const IGNORE_CHARS = new Set(["ํ", "ฺ", "'", ">", "[", "]", "{", "}", "#", "b", "♯", "♭", "*"]);
+// * + . = จุดสูง/ต่ำของโน้ตตัวเลข (เช่น 1* จากปุ่มแปลง 8 9, 5. = ซต่ำ) ต่อท้ายตัวเลข ไม่นับเป็นจังหวะ
+const IGNORE_CHARS = new Set(["ํ", "ฺ", "'", ">", "[", "]", "{", "}", "#", "b", "♯", "♭", "*", "+", "."]);
 
 // เครื่องหมายที่ "นำหน้า" โน้ต (สะบัด ' [, เริ่มเล่นที่ >, วงเล็บเปิด {) ต้องอยู่กลุ่มเดียวกับโน้ตตัวถัดไป
 // ส่วน ํ ฺ ] } เป็นเครื่องหมายต่อท้ายโน้ตตัวก่อนหน้า

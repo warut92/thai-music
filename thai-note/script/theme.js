@@ -107,6 +107,16 @@ const themes = {
   };
   
   
+  // สีสว่างหรือไม่ (ความสว่างตามการรับรู้ > 0.6) · รับ #rgb / #rrggbb
+  function isLightColor(hex) {
+    let h = String(hex || "").replace("#", "");
+    if (h.length === 3) h = h.replace(/./g, "$&$&");
+    const n = parseInt(h, 16);
+    if (h.length !== 6 || isNaN(n)) return true;
+    const r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
+  }
+
   function setTheme(themeName) {
   
     const theme = themes[themeName];
@@ -142,6 +152,14 @@ const themes = {
         "--border-color",
         theme.border
     );
+
+    // กระดาษโน้ต: ค่าปริยาย = สีขาวทุกธีม (ตั้ง paper ในธีมเพื่อเปลี่ยนได้)
+    // หมึก (สีตัวอักษรบนกระดาษ): ค่าปริยาย = ดำ #000000 ทุกธีม (ตั้ง ink ในธีมเพื่อเปลี่ยนได้)
+    //   กระดาษสีเข้มที่ตั้งเอง (paper) และไม่ได้ตั้ง ink: ใช้สีตัวอักษรของธีมแทน ให้ยังอ่านได้
+    const paper = theme.paper || "#ffffff";
+    const ink = theme.ink || (isLightColor(paper) ? "#000000" : theme.text);
+    document.documentElement.style.setProperty("--sheet-paper", paper);
+    document.documentElement.style.setProperty("--sheet-ink", ink);
   
     // จำธีมที่เลือก
     localStorage.setItem("selectedTheme", themeName);

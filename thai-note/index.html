@@ -255,7 +255,7 @@
     /* โหมดพิมพ์โน้ต: แผ่นโน้ตกลายเป็นกระดาษ A4
        ความสูงตั้งด้วย JS (layoutA4): อย่างน้อยตามสัดส่วน A4 และยืดเมื่อเนื้อหาเลยหน้า */
     body[data-edit-mode="wysiwyg"] .sheet {
-      width: 210mm;
+      width: var(--page-w, 210mm);   /* แนวตั้ง 210mm / แนวนอน 297mm (ตั้งค่าหน้ากระดาษ) */
       max-width: 100%;
       padding: 0;
       box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 12px 32px rgba(0,0,0,.14);
@@ -267,10 +267,13 @@
     body[data-edit-mode="wysiwyg"] .sheet-scroll.overflow { overflow-x: auto; padding-bottom: 24px; }
     body[data-edit-mode="wysiwyg"] .sheet { max-width: none; margin: 0 auto; zoom: var(--a4-zoom, 1); }
     .a4-zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
-    .a4-grid-pad { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .a4-grid-pad { display: inline-flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
     .a4-grid-pad[hidden] { display: none; }
-    .a4-grid-pad input { width: 90px; }
-    .a4-grid-pad output { min-width: 2.2em; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .a4-step { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+    .a4-step > span { margin-right: 4px; }
+    .a4-step button { min-width: 26px; padding: 1px 6px; font-size: 13px; line-height: 1.3; touch-action: manipulation; }
+    .a4-step button:disabled { opacity: .4; cursor: default; }
+    .a4-step .a4-step-val { min-width: 44px; font-variant-numeric: tabular-nums; }
     /* ===== หน้าเครื่องประกอบจังหวะ (ฉิ่ง / กลองแขก): กระดาษอีกแผ่นซ้อนบนหน้าพิมพ์โน้ต =====
        แผ่นที่อยู่หลังโผล่ขอบบน (--rh-peek) คลิก/แตะที่ขอบนั้นเพื่อสลับแผ่น */
     :root { --rh-peek: 34px; --rh-dx: 14px; }
@@ -332,8 +335,10 @@
       padding: 0 8px 0 0; vertical-align: middle; color: var(--muted);
     }
     .rhythm-line td {
-      min-width: calc(4ch + 2 * var(--grid-pad, 6px) + 2px); padding: 1px var(--grid-pad, 6px);
-      border: 1px solid var(--line-strong); text-align: center; white-space: pre; outline: none; cursor: text;
+      min-width: calc(4ch + 5 * var(--note-gap, 0px) + 2 * var(--grid-pad, 6px) + 2px);
+      padding: 1px var(--grid-pad, 6px) 1px calc(var(--grid-pad, 6px) + var(--note-gap, 0px));
+      letter-spacing: var(--note-gap, 0px);
+      border: 1px solid var(--grid-color, #000); text-align: center; white-space: pre; outline: none; cursor: text;
     }
     .rhythm-line tr.r-ching td { border-bottom-width: 2px; }   /* แยกฉิ่งกับกลองแขก */
     .rhythm-line td:empty::before { content: "----"; color: var(--muted); opacity: .45; }
@@ -364,7 +369,7 @@
       }
       html::before, html::after, body::before, body::after { display: none !important; }
       body .sheet {
-        width: 210mm !important; margin: 0 !important; zoom: 1 !important;
+        width: var(--page-w, 210mm) !important; margin: 0 !important; zoom: 1 !important;
         box-shadow: none !important; border: 0 !important; border-radius: 0 !important;
         print-color-adjust: exact; -webkit-print-color-adjust: exact;
       }
@@ -407,10 +412,56 @@
     }
     @media (max-width: 420px) { .present-bar .brand { font-size: 15px; } .present-btns { gap: 4px; } }
     @media print { .present-bar { display: none !important; } }
-    .a4-page:not([hidden]) { display: block; position: relative; aspect-ratio: 210 / 297; }
+    /* width: 100% สำคัญ: ไม่อย่างนั้น aspect-ratio คำนวณความกว้างจากความสูงที่ JS ตั้ง (เพลงยาว → กระดาษกว้างเกินแผ่น) */
+    .a4-page:not([hidden]) { display: block; position: relative; width: 100%; aspect-ratio: var(--page-ratio, 210 / 297); }
     /* แต่ละส่วนวางแบบอิสระ: left/top คำนวณจากตำแหน่ง (มม.) */
     .a4-block { position: absolute; width: max-content; min-width: 30mm; }
-    .a4-block[data-part="notes"] { min-width: 60mm; }
+    /* ชั้นการซ้อน: ข้อความ (ชื่อเพลง ผู้ประพันธ์/ทาง ข้อความอื่น) อยู่เหนือโน้ต/ตารางโน้ตเสมอ เมื่อลากมาทับกัน */
+    .a4-block { z-index: 3; }
+    .a4-block[data-part="notes"] { min-width: 60mm; z-index: 1; }
+    /* ===== หลายหน้า / หลายคอลัมน์ (แบบ Word): ช่องโน้ต/ตารางโน้ตไหลต่อคอลัมน์ แล้วขึ้นหน้าใหม่ =====
+       CSS multicol + column-wrap: แต่ละแถวคอลัมน์ = หนึ่งหน้า · ค่าตั้งโดย layoutA4 (applyPaged)
+       --pg-reserve = ที่ว่างหัวหน้าแรก (ชื่อเพลง ข้อความอื่น) · ช่องเดียวกันทั้งหมด จึงเลือก/คัดลอกข้ามหน้าได้ */
+    .a4-block[data-part="notes"].paged { max-width: none !important; }
+    .a4-block[data-part="notes"].paged :is(.a4-notes, .a4-grid) {
+      column-count: var(--pg-cols, 1); column-gap: var(--pg-col-gap, 8mm); column-fill: auto;
+      column-height: var(--pg-h); column-wrap: wrap; row-gap: var(--pg-row-gap);
+    }
+    .a4-block[data-part="notes"].paged :is(.a4-notes, .a4-grid)::before { content: ""; display: block; height: var(--pg-reserve, 0px); }
+    .a4-block[data-part="notes"].paged-multi :is(.a4-notes, .a4-grid)::before { column-span: all; }   /* หลายคอลัมน์: หัวหน้ากว้างเต็มหน้า */
+    .a4-block[data-part="notes"].paged .a4-notes:empty::before { content: attr(data-placeholder); height: auto; padding-top: var(--pg-reserve, 0px); }
+    /* Firefox/Safari: ตัวเว้นระยะดันบรรทัดไปหน้าถัดไป (ไม่ใช่ข้อความ เลือก/คลิกไม่ได้) */
+    .pg-spacer { display: block; user-select: none; -webkit-user-select: none; pointer-events: none; }
+    tr.pg-spacer > td { padding: 0 !important; border: none !important; background: none !important; }
+    /* กระดาษแต่ละหน้า (วาดด้านหลังเนื้อหา) · โหมดหลายหน้า: แผ่นโน้ตโปร่งใส ให้เห็นช่องว่างระหว่างหน้า */
+    .a4-pages { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+    .a4-pagebg {
+      position: absolute; left: 0; right: 0;
+      background: var(--paper); border: 1px solid var(--line); border-radius: 4px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 12px 32px rgba(0,0,0,.14);
+    }
+    .a4-pagebg[data-no]::after {
+      content: attr(data-no); position: absolute; right: 10px; bottom: 6px;
+      font: 11px var(--font-normal); color: var(--muted);
+    }
+    body[data-edit-mode="wysiwyg"] .sheet.paged { background: transparent; border-color: transparent; box-shadow: none; }
+    body[data-present] .sheet.paged { box-shadow: none; }
+    @media print {
+      /* Chrome: multicol ในกล่อง absolute ตอนพิมพ์มีหน้าว่างเกินท้ายไฟล์ → ช่องโน้ตเป็นกล่องปกติ วางด้วย margin แทน */
+      .a4-page:has(> .a4-block:is(.paged, .paged-fb)) { display: flow-root !important; }
+      .a4-block[data-part="notes"]:is(.paged, .paged-fb) { position: static !important; margin: var(--pg-top, 0) 0 0 var(--pg-left, 0); }
+      .a4-block[data-part="notes"].paged-fb { width: var(--pg-w, auto); }
+      .a4-pagebg { border: 0; border-radius: 0; box-shadow: none; }
+      .a4-pagebg[data-no]::after { content: none; }
+    }
+    /* ตั้งค่าหน้ากระดาษ (แถบส่วนบนหน้า A4): แนวตั้ง/แนวนอน + จำนวนคอลัมน์ */
+    .a4-pagesetup { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+    .a4-pagesetup > span { margin: 0 4px 0 8px; }
+    .a4-pagesetup > span:first-child { margin-left: 0; }
+    .a4-pagesetup button { min-width: 26px; padding: 1px 6px; font-size: 12px; line-height: 1.3; }
+    .a4-pagesetup button[aria-pressed="true"] { background: var(--hover); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 700; }
+    .a4-pagesetup button:disabled { opacity: .4; cursor: default; }
+    .a4-pagesetup .pg-cols-val { min-width: 22px; font-variant-numeric: tabular-nums; }
     .a4-block[data-part="notes"].grid-on { min-width: 0; }   /* ตารางโน้ต: กว้างเท่าตาราง จึงจัดกึ่งกลางได้พอดี */
     .a4-grip {
       position: absolute; left: -18px; top: 3px;
@@ -559,16 +610,19 @@
     .a4-grid table { border-collapse: collapse; margin: 2px 0; }
     .a4-grid td {
       position: relative;
-      /* 4 จังหวะพอดีห้อง (สะบัดกว้างตามจังหวะ) · --grid-pad = ระยะห่างซ้าย-ขวาในห้อง (ปรับที่แถบส่วนบนหน้า) */
-      min-width: calc(4ch + 2 * var(--grid-pad, 6px) + 2px); padding: 1px var(--grid-pad, 6px);
-      border: 1px solid var(--line-strong);
+      /* 4 จังหวะพอดีห้อง (สะบัดกว้างตามจังหวะ) · --grid-pad = ระยะห่างซ้าย-ขวาในห้อง, --note-gap = ระยะระหว่างตัวโน้ต (ปรับที่แถบส่วนบนหน้า)
+         letter-spacing เติมช่องหลังตัวสุดท้ายด้วย → เพิ่ม padding ซ้ายเท่ากันให้โน้ตอยู่กลางห้อง */
+      min-width: calc(4ch + 5 * var(--note-gap, 0px) + 2 * var(--grid-pad, 6px) + 2px);
+      padding: 1px var(--grid-pad, 6px) 1px calc(var(--grid-pad, 6px) + var(--note-gap, 0px));
+      letter-spacing: var(--note-gap, 0px);
+      border: 1px solid var(--grid-color, #000);   /* สีห้องตารางโน้ต (แผงแบบอักษร › โน้ตดนตรี) */
       white-space: pre; text-align: center;
       outline: none; cursor: text;
     }
     .a4-grid td:focus, .a4-grid-label:focus, .a4-grid-new:focus { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
     /* ช่องท้ายแถว / บรรทัดใหม่: มองไม่เห็น (ไม่มีกรอบ ไม่มี +) แต่ยังคลิก/พิมพ์เพิ่มกลุ่มหรือบรรทัดได้ */
     .a4-grid td.ghost { min-width: 1.6em; border: none; }   /* none (ไม่ใช่สีโปร่งใส): ไม่ไปทับเส้นของช่องข้างเคียงใน border-collapse */
-    .a4-grid td.paren { border-color: transparent; font-family: var(--text-font, var(--font-normal)); font-size: var(--a4-text-size, 15px); }
+    .a4-grid td.paren { letter-spacing: normal; padding: 1px var(--grid-pad, 6px); border-color: transparent; font-family: var(--text-font, var(--font-normal)); font-size: var(--a4-text-size, 15px); }
     .a4-grid td.start::before {
       content: "▶"; position: absolute; left: 1px; top: 0;
       font-size: 8px; line-height: 1; color: var(--accent);
@@ -607,7 +661,7 @@
       z-index: 5;
       box-shadow: 0 2px 6px rgba(0,0,0,.08);
       display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
-      width: calc(210mm * var(--a4-zoom, 1)); max-width: 100%; min-width: min(100%, 210mm);
+      width: calc(var(--page-w, 210mm) * var(--a4-zoom, 1)); max-width: 100%; min-width: min(100%, var(--page-w, 210mm));
       padding: 4px 12px;
       font-size: 13px;
       background: var(--panel);
@@ -663,6 +717,17 @@
 
     /* แผ่นกระดาษโน้ต */
     .sheet {
+      /* กระดาษโน้ต: สีขาวเป็นค่าปริยายทุกธีม (--sheet-paper / --sheet-ink ตั้งโดย theme.js)
+         ตั้งสีหมึกและเส้นใหม่ภายในกระดาษ ให้อ่านได้บนกระดาษขาวแม้ธีมพื้นมืด */
+      --paper: var(--sheet-paper, #ffffff);
+      --text: var(--sheet-ink, #000000);
+      --ink: var(--text);
+      --line: color-mix(in srgb, var(--text) 14%, transparent);
+      --line-strong: color-mix(in srgb, var(--text) 26%, transparent);
+      --muted: color-mix(in srgb, var(--text) 62%, transparent);
+      --hover: color-mix(in srgb, var(--text) 8%, transparent);
+      --rule: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--text);
       width: 100%;
       max-width: 960px;
       background: var(--paper);
@@ -888,8 +953,11 @@
        ไม่ใช้ตัวเลือก + เพราะข้ามข้อความระหว่าง span ทำให้ 1*1* ถูกนับเป็นจุดซ้อน */
     :is(.a4-notes, .a4-grid, .ndot-demo) .ndot.hi.stack::before { top: -1.1em; }
     :is(.a4-notes, .a4-grid, .ndot-demo) .ndot.lo.stack::before { top: .54em; }
+    /* จุดแทนพินทุ/นิคหิตของโน้ตไทย (.th) */
+    :is(.a4-notes, .a4-grid, .ndot-demo) .ndot.th.hi::before { top: var(--th-dot-hi, -.86em); }
+    :is(.a4-notes, .a4-grid, .ndot-demo) .ndot.th.hi.stack::before { top: calc(var(--th-dot-hi, -.86em) - .24em); }
     /* ป้ายตัวอย่างโน้ตตัวเลขในแผงเครื่องมือ: หน้าพิมพ์โน้ตแสดงจุด, Markup แสดง * ตามที่พิมพ์จริง */
-    body[data-edit-mode="markup"] .ndot-demo { display: none; }
+    body[data-edit-mode="markup"] .ndot-demo:not(.always) { display: none; }
     body:not([data-edit-mode="markup"]) .ndot-raw { display: none; }
 
     /* ---------- แป้นพิมพ์บนจอ (หน้าตาแบบ SyyDai IME) ---------- */
@@ -1095,13 +1163,76 @@
     .field > span { color: var(--text); }
     .field select { width: 150px; }
     /* ---------- ระดับเสียง ---------- */
-    .vol-row { display: grid; grid-template-columns: 78px 1fr 40px; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; cursor: pointer; }
+    .vol-row { display: grid; grid-template-columns: 78px 1fr 46px; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; cursor: pointer; }
     .vol-row span { color: var(--text); }
-    .vol-row input[type="range"] { width: 100%; margin: 0; cursor: pointer; }
-    .vol-row output { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+    /* เฟดเดอร์แบบมิกเซอร์: ร่องราง + สเกลขีด + ไฟระดับ (เขียว→เหลือง→แดง เกิน 100%) + หัวจับโลหะ
+       --p = ตำแหน่งปัจจุบัน (%), --z = จุดศูนย์ (%) ตั้งโดย JS (rangeFill) */
+    .vol-row input[type="range"] {
+      --thumb-w: 14px;
+      --slot: color-mix(in srgb, #000 78%, var(--text));
+      --tick: color-mix(in srgb, var(--text) 38%, transparent);
+      --meter: linear-gradient(90deg, #2fbf71 0%, #7bd35a 42%, #f2c94c 52%, #f2994a 75%, #eb5757 100%);
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 26px; margin: 0; padding: 0; cursor: pointer; background: transparent;
+      /* สเกลขีดบน/ล่างราง: 11 ขีด ทุก 10% + ขีดใหญ่ที่จุดกึ่งกลาง */
+      background:
+        linear-gradient(var(--tick), var(--tick)) calc(var(--thumb-w) / 2 + (100% - var(--thumb-w)) * var(--major, .5)) 50% / 1px 22px no-repeat,
+        repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 10%) calc(var(--thumb-w) / 2) 2px / calc(100% - var(--thumb-w) + 1px) 4px no-repeat,
+        repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 10%) calc(var(--thumb-w) / 2) calc(100% - 2px) / calc(100% - var(--thumb-w) + 1px) 4px no-repeat;
+    }
+    .vol-row input[type="range"].hl-range { --meter: linear-gradient(90deg, #56b4f9, #56b4f9); --major: .3333; }   /* ขีดใหญ่ = 0 ms */
+    .vol-row input[type="range"]:focus { outline: none; }
+    .vol-row input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px; border-radius: 3px;
+      background:
+        linear-gradient(90deg, transparent min(var(--z, 0%), var(--p, 0%)), transparent max(var(--z, 0%), var(--p, 0%)), var(--slot) max(var(--z, 0%), var(--p, 0%))),
+        linear-gradient(90deg, var(--slot) min(var(--z, 0%), var(--p, 0%)), transparent min(var(--z, 0%), var(--p, 0%))),
+        var(--meter);
+      box-shadow: inset 0 1px 2px rgba(0,0,0,.7), 0 1px 0 color-mix(in srgb, #fff 45%, transparent);
+    }
+    .vol-row input[type="range"]::-moz-range-track {
+      height: 6px; border-radius: 3px;
+      background:
+        linear-gradient(90deg, transparent min(var(--z, 0%), var(--p, 0%)), transparent max(var(--z, 0%), var(--p, 0%)), var(--slot) max(var(--z, 0%), var(--p, 0%))),
+        linear-gradient(90deg, var(--slot) min(var(--z, 0%), var(--p, 0%)), transparent min(var(--z, 0%), var(--p, 0%))),
+        var(--meter);
+      box-shadow: inset 0 1px 2px rgba(0,0,0,.7), 0 1px 0 color-mix(in srgb, #fff 45%, transparent);
+    }
+    /* หัวจับเฟดเดอร์: โลหะขัด มีร่องกันลื่น และเส้นชี้ตำแหน่งกลาง */
+    .vol-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      box-sizing: border-box; width: var(--thumb-w); height: 22px; margin-top: -8px; border-radius: 3px;
+      border: 1px solid #2b2b2b;
+      background:
+        linear-gradient(90deg, transparent 6px, #111 6px 7px, transparent 7px) center / 100% 100% no-repeat,
+        repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px),
+        linear-gradient(90deg, #8a8a8a, #f4f4f4 35%, #d2d2d2 60%, #7a7a7a);
+      box-shadow: 0 2px 3px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.7);
+      transition: transform .08s;
+    }
+    .vol-row input[type="range"]::-moz-range-thumb {
+      box-sizing: border-box; width: var(--thumb-w); height: 22px; border-radius: 3px;
+      border: 1px solid #2b2b2b;
+      background:
+        linear-gradient(90deg, transparent 5px, #111 5px 6px, transparent 6px) center / 100% 100% no-repeat,
+        repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px),
+        linear-gradient(90deg, #8a8a8a, #f4f4f4 35%, #d2d2d2 60%, #7a7a7a);
+      box-shadow: 0 2px 3px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.7);
+    }
+    .vol-row input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.08); }
+    .vol-row input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--accent), 0 2px 3px rgba(0,0,0,.45); }
+    .vol-row input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--accent), 0 2px 3px rgba(0,0,0,.45); }
+    /* จอแสดงค่าแบบ LCD */
+    .vol-row output {
+      font-family: var(--mono); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums;
+      padding: 2px 4px; border-radius: 3px; white-space: nowrap;
+      color: #7CFFA4; background: #101410; box-shadow: inset 0 1px 2px rgba(0,0,0,.8);
+      text-shadow: 0 0 4px rgba(124,255,164,.55);
+    }
+    .vol-row output.hot { color: #ffb15c; text-shadow: 0 0 4px rgba(255,177,92,.6); }
     .vol-others { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
     .vol-others[hidden] { display: none; }
-    .hl-delay { margin-top: 8px; grid-template-columns: 78px 1fr 56px; }
+    .hl-delay { margin-top: 8px; grid-template-columns: 78px 1fr 62px; }
     .vol-sub { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     /* ---------- แผงแบบอักษร: กลุ่ม ระบบ / ชื่อเพลง / โน้ตดนตรี ---------- */
     .font-group { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
@@ -1118,6 +1249,8 @@
     .font-style .stepper input::-webkit-inner-spin-button, .font-style .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .fs-unit { font-size: 12px; color: var(--muted); }
     .fs-toggles { display: inline-flex; gap: 3px; }
+    .fs-grid-color { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); cursor: pointer; }
+    .fs-grid-color input { width: 28px; height: 24px; padding: 1px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--paper); cursor: pointer; }
     .fs-toggles button { width: 26px; padding: 4px 0; font-family: Georgia, serif; font-size: 14px; }
     .fs-toggles button[aria-pressed="true"] { background: var(--hover); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
 
@@ -1133,6 +1266,14 @@
     .font-pop .font-group { border-bottom: 0; }
     .font-pop .font-group.fs-collapsed .font-style { display: flex; }   /* ใน popup แสดงขนาดและ B I U เสมอ */
     .font-pop .fs-collapse { display: none; }
+    .box-style-btns { display: flex; gap: 6px; margin: 8px 0 2px; }
+    .box-style-btns button { flex: 1; padding: 4px 6px; font-size: 12px; }
+    .box-style-btns button:disabled { opacity: .45; cursor: default; }
+    /* ลากย้าย popup: จับที่แถบบน (⠿) หรือพื้นที่ว่าง/หัวข้อในกล่อง */
+    .font-pop-grip { height: 12px; margin: 0 -10px; cursor: move; touch-action: none; display: flex; justify-content: center; align-items: center; color: var(--muted); font-size: 10px; line-height: 1; user-select: none; }
+    .font-pop-grip::before { content: ""; width: 32px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+    .font-pop .font-group h4 { cursor: move; user-select: none; }
+    .font-pop.dragging { cursor: move; user-select: none; box-shadow: 0 10px 28px rgba(0,0,0,.28); opacity: .96; }
     .font-pop-close { position: absolute; top: 6px; right: 6px; padding: 0 6px; font-size: 12px; line-height: 1.6; background: transparent; border-color: transparent; color: var(--muted); }
     @media print { .font-pop { display: none !important; } }
     body[data-present] .font-pop { display: none !important; }
@@ -1161,6 +1302,31 @@
     .pick-preview { flex: 0 0 auto; }
     .swatch { display: block; width: 56px; height: 26px; border-radius: 4px; border: 1px solid rgba(0,0,0,.15); }
     .pat-title { margin-top: 16px !important; }
+    /* รูปแบบแถบเครื่องมือ: การ์ดตัวอย่าง */
+    .ribbon-style { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .rs-card {
+      display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+      padding: 6px; border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer;
+      background: var(--paper); transition: border-color .12s, box-shadow .12s;
+    }
+    .rs-card:hover { border-color: var(--accent); }
+    .rs-card:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--paper)); }
+    .rs-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .rs-card input { position: absolute; opacity: 0; pointer-events: none; }
+    .rs-preview {
+      display: flex; justify-content: center; align-items: flex-end; gap: 2px;
+      height: 44px; padding: 4px 2px; border-radius: 4px;
+      background: var(--panel); border: 1px solid var(--line);
+    }
+    .rs-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 2px 3px; border-radius: 3px; }
+    .rs-btn .ic { width: 16px; height: 16px; }
+    .rs-btn span { font-size: 9px; line-height: 1; white-space: nowrap; color: var(--text); }
+    .rs-compact { align-items: center; gap: 4px; }
+    .rs-compact .rs-btn span { display: none; }
+    .rs-name { font-size: 12px; text-align: center; color: var(--text); }
+    .rs-card:has(input:checked) .rs-name { font-weight: 600; }
+    .rs-card:has(input:checked) .rs-name::before { content: "✓ "; color: var(--accent); }
+    .rs-hint { margin: 4px 0 0; font-size: 11px; color: var(--muted); }
     .icon-preview { display: flex; justify-content: center; gap: 4px; padding: 2px 0; }
     .icon-preview img.ic { width: 20px; height: 20px; }
 
@@ -1600,7 +1766,7 @@
           <span>แสดงตารางโน้ต <abbr class="info" title="แสดงโน้ตบนหน้า A4 เป็นตาราง พิมพ์แก้ในช่องได้เลย (Enter = ขึ้นบรรทัดใหม่, ช่องเส้นประ = เพิ่มกลุ่ม/บรรทัด)">i</abbr></span>
         </div>
         <div class="field">
-          <span>แปลงตัวโน้ต <abbr class="info" title="เหมาะสำหรับการพิมพ์ด้วยตัวเลขด้วย Numpad">i</abbr></span>
+          <span>แปลงตัวโน้ต 12 → ดร <abbr class="info" title="พิมพ์ตัวเลขแล้วได้โน้ตไทย: 1 2 3 4 5 6 7 → ด ร ม ฟ ซ ล ท · 8 9 + → ดํ รํ มํ · * . → ํ ฺ (นิคหิต พินทุ) · เหมาะสำหรับการพิมพ์ด้วยตัวเลขด้วย Numpad">i</abbr></span>
           <button id="toggle">ปุ่มแปลงโน้ต</button>
         </div>
         <div class="field">
@@ -1661,6 +1827,10 @@
               <button type="button" data-fx="italic" title="ตัวเอียง"><i>I</i></button>
               <button type="button" data-fx="underline" title="ขีดเส้นใต้"><u>U</u></button>
             </span>
+            <!-- สีเส้นห้องตารางโน้ต (และตารางฉิ่ง/กลองแขก) · ค่าปริยาย = ดำ -->
+            <label class="fs-grid-color" title="สีห้องตารางโน้ต (ดับเบิลคลิก = ดำ)">
+              <span>สีห้อง</span><input type="color" class="fs-color" aria-label="สีห้องตารางโน้ต">
+            </label>
           </div>
         </div>
         <div class="row-btns">
@@ -1797,7 +1967,7 @@
         </div>
         <!-- ไฮไลต์ไม่ตรงเสียง (เช่น หูฟังบลูทูธ): เลื่อนเวลาไฮไลต์ · เก็บใน localStorage 'hlDelay' โดย rtttl.js -->
         <label class="vol-row hl-delay" title="ไฮไลต์มาก่อนเสียง = เลื่อนไปทางขวา (ช้าลง) · ดับเบิลคลิก = 0">
-          <span>เวลาไฮไลต์</span><input type="range" min="-300" max="600" step="10" id="hlDelay"><output></output>
+          <span>เวลาไฮไลต์</span><input type="range" min="-300" max="600" step="10" id="hlDelay" class="hl-range"><output></output>
         </label>
       </div>
 
@@ -1831,10 +2001,21 @@
         </div>
 
         <h4 class="pat-title">แถบเครื่องมือ</h4>
-        <label class="field">
-          <span>ซ่อนคำอธิบายใต้ไอคอน</span>
-          <input type="checkbox" id="ribbonNoLabels">
-        </label>
+        <!-- รูปแบบแถบเครื่องมือ: การ์ดตัวอย่าง 2 แบบ (เลือกแล้วเห็นผลทันที) · #ribbonNoLabels = ค่าจริง (ซ่อนไว้) -->
+        <div class="ribbon-style" role="radiogroup" aria-label="รูปแบบแถบเครื่องมือ">
+          <label class="rs-card" title="แสดงชื่อใต้ไอคอนทุกปุ่ม อ่านง่าย เหมาะกับผู้เริ่มใช้งาน">
+            <input type="radio" name="ribbonStyle" value="labels">
+            <span class="rs-preview" aria-hidden="true"><span class="rs-btn"><img class="ic" src="icons/lc_open.svg" alt=""><span>เปิดไฟล์</span></span><span class="rs-btn"><img class="ic" src="icons/lc_save.svg" alt=""><span>บันทึก</span></span><span class="rs-btn"><img class="ic" src="icons/lc_exportdirecttopdf.svg" alt=""><span>PDF</span></span></span>
+            <span class="rs-name">แสดงชื่อปุ่ม</span>
+          </label>
+          <label class="rs-card" title="แสดงเฉพาะไอคอน แถบเตี้ยลง เหลือพื้นที่กระดาษมากขึ้น · ชี้ค้างที่ปุ่มเพื่อดูชื่อ">
+            <input type="radio" name="ribbonStyle" value="icons">
+            <span class="rs-preview rs-compact" aria-hidden="true"><span class="rs-btn"><img class="ic" src="icons/lc_open.svg" alt=""><span>เปิดไฟล์</span></span><span class="rs-btn"><img class="ic" src="icons/lc_save.svg" alt=""><span>บันทึก</span></span><span class="rs-btn"><img class="ic" src="icons/lc_exportdirecttopdf.svg" alt=""><span>PDF</span></span></span>
+            <span class="rs-name">ไอคอนอย่างเดียว</span>
+          </label>
+        </div>
+        <p class="rs-hint">ไอคอนอย่างเดียว: ชี้เมาส์ค้างที่ปุ่มเพื่อดูชื่อ</p>
+        <input type="checkbox" id="ribbonNoLabels" hidden>
 
         <h4 class="pat-title">ธีม</h4>
         <div class="pick-row">
@@ -2400,9 +2581,11 @@
       if (!b.title) b.title = b.textContent.trim();
     });
 
+    const ribbonStyleRadios = [...document.querySelectorAll('input[name="ribbonStyle"]')];
     function setRibbonLabels(hide) {
       ribbonEl.classList.toggle("no-labels", hide);
       noLabelsBox.checked = hide;
+      ribbonStyleRadios.forEach(r => { r.checked = (r.value === "icons") === hide; });
       try { localStorage.setItem("ribbonNoLabels", hide ? "1" : ""); } catch (e) {}
     }
     function setRibbonCollapsed(collapsed) {
@@ -2413,6 +2596,7 @@
     }
 
     noLabelsBox.addEventListener("change", () => setRibbonLabels(noLabelsBox.checked));
+    ribbonStyleRadios.forEach(r => r.addEventListener("change", () => { if (r.checked) setRibbonLabels(r.value === "icons"); }));
     ribbonToggle.addEventListener("click", () => setRibbonCollapsed(!ribbonEl.classList.contains("collapsed")));
     document.addEventListener("keydown", e => {
       if (e.ctrlKey && e.key === "F1") {
@@ -2455,6 +2639,8 @@
     const a4Pane = document.getElementById("wysiwygPane");
     // อ่านข้อความจากโครงสร้าง DOM (ไม่ใช้ innerText: ช่องที่ซ่อนอยู่ เช่น ตอนเปิดตารางโน้ต innerText ไม่นับ <br>)
     // <br> และขึ้นบล็อกใหม่ = "\n" แบบเดียวกับ walkText
+    const isPgSpacer = n => !!n && n.nodeType === 1 && n.classList.contains("pg-spacer");
+    const realPrev = c => { let p = c.previousSibling; while (isPgSpacer(p)) p = p.previousSibling; return p; };
     function nodeText(root) {
       let out = "";
       const step = el => {
@@ -2462,7 +2648,8 @@
           if (c.nodeType === 3) out += c.data;
           else if (c.nodeName === "BR") out += "\n";
           else if (c.nodeType === 1) {
-            if (/^(DIV|P)$/.test(c.nodeName) && c.previousSibling) out += "\n";
+            if (isPgSpacer(c)) continue;   // ตัวเว้นระยะแบ่งหน้า (Firefox/Safari) ไม่ใช่ข้อความ
+            if (/^(DIV|P)$/.test(c.nodeName) && realPrev(c)) out += "\n";
             step(c);
           }
         }
@@ -2473,8 +2660,39 @@
     const fieldText = f => nodeText(f).replace(/\n$/, "");
     const editable = f => { if (f.contentEditable !== "plaintext-only") f.contentEditable = "true"; };   // สำรองสำหรับเบราว์เซอร์เก่า
 
-    const A4W = 210, A4H = 297;   // ขนาดกระดาษ (มม.)
+    let A4W = 210, A4H = 297;   // ขนาดกระดาษ (มม.) · แนวนอนสลับเป็น 297 x 210 (setPageSetup)
     const A4_MARGIN = 18;
+    // ----- ตั้งค่าหน้ากระดาษ: แนวตั้ง/แนวนอน + จำนวนคอลัมน์ (เก็บใน markup: (#page landscape,2)) -----
+    const PAGE_MY = 15;          // ขอบบน/ล่างของหน้า 2 เป็นต้นไป (มม.)
+    const PAGE_GAP = 8;          // ช่องว่างระหว่างหน้าบนจอ (มม.) · ตอนพิมพ์ = 0
+    const PAGE_COL_GAP = 8;      // ระยะห่างระหว่างคอลัมน์ (มม.)
+    const PAGED = !!(window.CSS && CSS.supports("column-wrap", "wrap") && CSS.supports("column-height", "1px"));   // ไม่รองรับ (Firefox/Safari): แบ่งหน้าด้วยตัวเว้นระยะ คอลัมน์เดียว (fbPaginate)
+    let pageOrient = "portrait", pageCols = 1, pagePrinting = false;
+    let printPages = 0;   // จำนวนหน้าที่นับไว้ตอนเริ่มพิมพ์ (ระหว่างพิมพ์ Chrome วัดความสูง multicol ผิด จึงไม่นับใหม่)
+    const pageStyleEl = document.createElement("style");
+    document.head.appendChild(pageStyleEl);
+    function setPageSetup(orient, cols, save) {
+      orient = orient === "landscape" ? "landscape" : "portrait";
+      cols = Math.max(1, Math.min(4, Math.round(Number(cols)) || 1));
+      const changed = orient !== pageOrient || cols !== pageCols;
+      pageOrient = orient;
+      pageCols = cols;
+      A4W = orient === "landscape" ? 297 : 210;
+      A4H = orient === "landscape" ? 210 : 297;
+      const root = document.documentElement.style;
+      root.setProperty("--page-w", A4W + "mm");
+      root.setProperty("--page-ratio", `${A4W} / ${A4H}`);
+      pageStyleEl.textContent = `@page { size: A4 ${orient}; margin: 0; }`;
+      if (window.updatePageSetupUI) updatePageSetupUI();
+      if (!changed) return;
+      if (window.updatePageSetupUI) applyZoom();   // ส่วนซูมพร้อมแล้ว (ตอนโหลดหน้าแรกยังไม่พร้อม)
+      if (save) {   // ปรับจากแถบเครื่องมือ: จัดหน้าใหม่และบันทึกลง markup
+        if (a4GridOn) renderGrid();
+        layoutA4();
+        renderOverlays();
+        saveA4ToThm();
+      }
+    }
     // ส่วนที่มีกล่องเดียว: title, composer, notes / ข้อความอื่น: หลายกล่อง (a4Texts)
     const a4One = {};
     ["title", "composer", "notes"].forEach(part => {
@@ -2484,7 +2702,19 @@
     });
     const textTemplate = a4Pane.querySelector('.a4-block[data-part="text"]');
     textTemplate.remove();
-    let a4Texts = [];   // [{ block, field }] เรียงตามลำดับ
+    let a4Texts = [];   // [{ block, field, style }] เรียงตามลำดับ
+    // รูปแบบเฉพาะกล่องข้อความอื่น: t.style = { family, size, bold, italic, underline } · null = ตามค่ารวม (แผงแบบอักษร › ข้อความอื่น)
+    // เก็บใน markup (หัวเพลง): (#style text=Mali,20,b text2=,16,iu) · ค่า = แบบอักษร,ขนาด,รูปแบบ (เหมือน #font)
+    let fontStackLate = null;   // = fontStack (ตั้งค่าหลังส่วนแบบอักษรพร้อม แล้ว applyTextStyle ซ้ำทุกกล่อง)
+    function applyTextStyle(t) {
+      const f = t.field.style, st = t.style;
+      t.block.classList.toggle("own-style", !!st);
+      f.fontFamily = st && st.family && fontStackLate ? fontStackLate(st.family) : "";
+      f.fontSize = st && st.size ? st.size + "px" : "";
+      f.fontWeight = st ? (st.bold ? "700" : "400") : "";
+      f.fontStyle = st ? (st.italic ? "italic" : "normal") : "";
+      f.textDecoration = st ? (st.underline ? "underline" : "none") : "";
+    }
     const textKey = i => i === 0 ? "text" : "text" + (i + 1);
     let a4ShowText = true;
 
@@ -2498,7 +2728,7 @@
     // โน้ตเครื่องประกอบจังหวะ (#rhythm ...) ค่าที่ถอดรหัสแล้ว: แก้ในหน้าเครื่องประกอบจังหวะ เก็บต่อในหัวเพลง
     let a4Rhythm = "";
     function parseHeader(header) {
-      const meta = { pos: {}, composer: "", texts: [], rhythm: "" };
+      const meta = { pos: {}, composer: "", texts: [], rhythm: "", style: {} };
       const title = header.replace(/\(#(\w+) ?([^)]*)\)/g, (_, key, val) => {
         let m;
         if (key === "pos") {
@@ -2510,6 +2740,15 @@
           meta.composer = metaDec(val);
         } else if (key === "rhythm") {
           meta.rhythm = metaDec(val);
+        } else if (key === "page") {
+          const mm = val.trim().match(/^(portrait|landscape)?\s*,?\s*(\d)?$/);
+          if (mm) meta.page = { orient: mm[1] || "portrait", cols: +mm[2] || 1 };
+        } else if (key === "style") {
+          val.split(/\s+/).forEach(kv => {
+            const mm = kv.match(/^(text\d*)=([^,]*),(\d*),([biu]*)$/);
+            if (mm) meta.style[mm[1]] = { family: metaDec(mm[2]), size: +mm[3] || 0,
+              bold: mm[4].includes("b"), italic: mm[4].includes("i"), underline: mm[4].includes("u") };
+          });
         } else if ((m = key.match(/^text(\d*)$/))) {
           meta.texts[m[1] ? +m[1] - 1 : 0] = metaDec(val);
         }
@@ -2531,12 +2770,22 @@
       const c = fieldText(a4One.composer.field).trim();
       if (c) parts.push(`(#composer ${metaEnc(c)})`);
       // กล่องข้อความเดียวที่ว่างและไม่ได้ย้าย = ค่าเริ่มต้น ไม่ต้องบันทึก
-      const onlyDefault = a4Texts.length === 1 && !fieldText(a4Texts[0].field).trim() && !a4Texts[0].block._pos;
+      const onlyDefault = a4Texts.length === 1 && !fieldText(a4Texts[0].field).trim() && !a4Texts[0].block._pos && !a4Texts[0].style;
       if (!onlyDefault) a4Texts.forEach((t, i) => {
         const v = fieldText(t.field).replace(/\s+$/, "");
         parts.push(v ? `(#${textKey(i)} ${metaEnc(v)})` : `(#${textKey(i)})`);
       });
+      const styles = [];
+      a4Texts.forEach((t, i) => {
+        const st = t.style;
+        if (!st) return;
+        const fam = metaEnc(st.family || "").replace(/[ ,=]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+        styles.push(`${textKey(i)}=${fam},${st.size || ""},${st.bold ? "b" : ""}${st.italic ? "i" : ""}${st.underline ? "u" : ""}`);
+      });
+      if (styles.length) parts.push(`(#style ${styles.join(" ")})`);
+      if (pageOrient !== "portrait" || pageCols !== 1) parts.push(`(#page ${pageOrient},${pageCols})`);   // ตั้งค่าหน้ากระดาษ
       if (a4Rhythm.replace(/[\s|]/g, "")) parts.push(`(#rhythm ${metaEnc(a4Rhythm)})`);
+      if (window.fontsReady && typeof buildFontMeta === "function") parts.push(buildFontMeta());   // แบบอักษร/สี/ระยะ (#font ...)
       return parts.join("");
     }
 
@@ -2556,7 +2805,7 @@
       editable(field);
       field.innerText = value || "";
       block.hidden = !a4ShowText;
-      const t = { block, field };
+      const t = { block, field, style: null };
       wireBlock(block, field);
       block.querySelector(".a4-del").addEventListener("click", () => removeTextBlock(t));
       // วางต่อจากกล่องข้อความสุดท้าย (ก่อนช่องพิมพ์โน้ต)
@@ -2569,6 +2818,8 @@
       if (a4Texts.length === 1) {   // กล่องสุดท้าย: ล้างข้อความ กลับตำแหน่งเริ่มต้น และซ่อน (เหมือนเอาติ๊ก ข้อความอื่น ๆ ออก)
         t.field.innerText = "";
         delete t.block._pos;
+        t.style = null;
+        applyTextStyle(t);
         const cb = document.querySelector('#a4PartsBar input[data-part="text"]');
         if (cb && cb.checked) { cb.checked = false; cb.dispatchEvent(new Event("change")); }
       } else {
@@ -2668,6 +2919,25 @@
     // level = ระดับ [ ] ที่ค้างมาจากก่อนหน้า (สะบัดกลุ่มคร่อมห้อง/บรรทัด)
     const SB_NOTE = /[ดรมฟซลทx\-1-9]/;
     // จุดของโน้ตตัวเลข: * + . ที่ตามหลังตัวเลข (ข้ามเครื่องหมายต่อท้ายตัวอื่น) · * หลังโน้ตตัวอักษรยังเป็นเครื่องหมายกำกับตามเดิม
+    // พินทุ (ฺ = เสียงต่ำ) / นิคหิต (ํ = เสียงสูง) หลังตัวโน้ตไทย → วาดเป็นจุดดำแบบโน้ตตัวเลข (ตัวช่วยการพิมพ์ › พินทุ นิคหิต → จุด)
+    let thaiDots = true;
+    try { thaiDots = localStorage.getItem("thaiNoteDots") !== "0"; } catch (e) {}
+    function isThDot(text, i) {
+      if (!thaiDots || !/[ฺํ]/.test(text[i])) return false;
+      let j = i - 1;
+      while (j >= 0 && /[ฺํ#b]/.test(text[j])) j--;
+      return j >= 0 && /[ดรมฟซลท]/.test(text[j]);
+    }
+    window.setThaiNoteDots = on => {
+      thaiDots = !!on;
+      try { localStorage.setItem("thaiNoteDots", on ? "1" : "0"); } catch (e) {}
+      if (document.body.dataset.editMode !== "wysiwyg") return;
+      paintNotes(true);
+      if (a4GridOn) renderGrid();
+      layoutA4();
+      renderOverlays();
+    };
+    window.getThaiNoteDots = () => thaiDots;
     function isNumDot(text, i) {
       if (!/[*+.]/.test(text[i])) return false;
       let j = i - 1;
@@ -2705,8 +2975,8 @@
       // จุดบน/ล่างของโน้ตตัวเลข: span.ndot (ตัวอักษร * + . เดิมซ่อน วาดจุดด้วย CSS)
       const dotSpan = (c, prev) => {
         const d = document.createElement("span");
-        const lo = c === ".";
-        d.className = "ndot " + (lo ? "lo" : "hi") + (prev && (lo ? prev === "." : /[*+]/.test(prev)) ? " stack" : "");
+        const lo = c === "." || c === "ฺ";
+        d.className = "ndot " + (lo ? "lo" : "hi") + (/[ฺํ]/.test(c) ? " th" : "") + (prev && (lo ? /[.ฺ]/.test(prev) : /[*+ํ]/.test(prev)) ? " stack" : "");
         d.textContent = c;
         return d;
       };
@@ -2715,7 +2985,7 @@
         for (let k = 0; k < str.length; k++) {
           const c = str[k];
           if (c === "#" || c === "b") { if (t) { el.append(t); t = ""; } el.append(accSpan(c)); }
-          else if (isNumDot(str, k)) { if (t) { el.append(t); t = ""; } el.append(dotSpan(c, str[k - 1])); }
+          else if (isNumDot(str, k) || isThDot(str, k)) { if (t) { el.append(t); t = ""; } el.append(dotSpan(c, str[k - 1])); }
           else t += c;
         }
         if (t) el.append(t);
@@ -2762,7 +3032,7 @@
         }
         if (grp) close();
         if (ch === "#" || ch === "b") { flush(); dst.append(accSpan(ch)); continue; }
-        if (isNumDot(text, i)) { flush(); dst.append(dotSpan(ch, text[i - 1])); continue; }
+        if (isNumDot(text, i) || isThDot(text, i)) { flush(); dst.append(dotSpan(ch, text[i - 1])); continue; }
         buf += ch;
       }
       if (own || ts.tupEnd === 2) endTup(); else closeSeg();   // โน้ตหลัง } อยู่ห้องนี้แล้ว: จบกลุ่มที่ห้องนี้
@@ -2773,7 +3043,7 @@
     function paintNotes(keepCaret) {
       const field = a4One.notes.field;
       const text = fieldText(field);
-      if (!/['\[\]{}#b]|[1-9][*+.]/.test(text) && !field.querySelector("span")) return;   // ไม่มีสะบัด/♯/♭/จุดโน้ตตัวเลข: ไม่ต้องวาด
+      if (!/['\[\]{}#b]|[1-9][*+.]/.test(text) && !(thaiDots && /[ฺํ]/.test(text)) && !field.querySelector("span")) return;   // ไม่มีสะบัด/♯/♭/จุดโน้ต: ไม่ต้องวาด
       const c = keepCaret ? caretOffset(field) : null;
       const f = sabatFrag(text, 0).frag;
       if (text.endsWith("\n")) f.append(document.createElement("br"));   // บรรทัดว่างสุดท้ายต้องมี <br> เพิ่ม
@@ -2815,7 +3085,13 @@
       a4One.title.block._pos = h.meta.pos.title;
       a4One.composer.block._pos = h.meta.pos.composer;
       a4One.notes.block._pos = h.meta.pos.notes;
-      a4Texts.forEach((t, i) => { t.block._pos = h.meta.pos[textKey(i)]; });
+      a4Texts.forEach((t, i) => {
+        t.block._pos = h.meta.pos[textKey(i)];
+        t.style = h.meta.style[textKey(i)] || null;
+        applyTextStyle(t);
+      });
+      const pg = h.meta.page || { orient: "portrait", cols: 1 };
+      setPageSetup(pg.orient, pg.cols, false);
       layoutA4();
       renderOverlays();
       if (a4GridOn && !gridCommitting) renderGrid();   // ตารางโน้ต: แหล่งข้อมูลเปลี่ยนจากที่อื่น
@@ -2860,7 +3136,7 @@
       const field = a4One.notes.field, grid = a4One.notes.block.querySelector(".a4-grid");
       const useGrid = a4GridOn && !!grid;
       const cs = getComputedStyle(useGrid ? grid : field);
-      const key = [useGrid, cs.fontFamily, cs.fontSize, cs.fontWeight, cs.letterSpacing, gridPadNow].join("|");
+      const key = [useGrid, cs.fontFamily, cs.fontSize, cs.fontWeight, cs.letterSpacing, gridPadNow, noteGapNow].join("|");
       if (eightCache.key !== key || !eightCache.px) {
         let probe;
         if (useGrid) {
@@ -2897,7 +3173,7 @@
       const br = block.getBoundingClientRect();
       const sc = (br.width / (block.offsetWidth || 1)) || 1;   // ซูม/ขนาดระบบ: px บนจอ → px ของ CSS
       let left = Infinity, right = -Infinity;
-      grid.querySelectorAll("tr").forEach(tr => {
+      grid.querySelectorAll("tr:not(.pg-spacer)").forEach(tr => {
         const cells = [...tr.cells].filter(td => !td.classList.contains("ghost"));
         if (!cells.length) return;
         left = Math.min(left, cells[0].getBoundingClientRect().left);
@@ -2946,13 +3222,190 @@
       // ช่องพิมพ์โน้ต: ตำแหน่งเริ่มต้นเว้นระยะให้บรรทัดโน้ตครบ 8 ห้องอยู่กึ่งกลางหน้าพอดี
       // ตารางโน้ต: จัดกึ่งกลางตามความกว้างจริงของตาราง (ห้องที่เห็น ไม่นับช่องท้ายแถวที่มองไม่เห็น)
       // (ไม่น้อยกว่าขอบกระดาษ A4_MARGIN) · ลากย้ายแล้วใช้ตำแหน่งที่ย้าย
+      const nb = a4One.notes.block;
+      clearPaged(nb);   // วัดตำแหน่ง/ความกว้างตามธรรมชาติก่อน
       const gw = gridSpanMm(k);
       const w8 = gw ? 0 : eightRoomsMm(k);
-      place(a4One.notes.block, () => ({
-        x: gw ? Math.max(A4_MARGIN, (A4W - gw.w) / 2 - gw.off) : Math.max(A4_MARGIN, (A4W - w8) / 2),
+      const bottomOthers = bottom;
+      const np = place(nb, () => ({
+        x: PAGED && pageCols > 1 ? A4_MARGIN
+          : gw ? Math.max(A4_MARGIN, (A4W - gw.w) / 2 - gw.off) : Math.max(A4_MARGIN, (A4W - w8) / 2),
         y: Math.max(29 - noteLineMm, flowY, flowY + 6 - noteLineMm),
       }));
-      a4Pane.style.height = Math.max(A4H, bottom + 15) * k + "px";
+      if (np && PAGED) {
+        applyPaged(nb, np.p, k, noteLineMm);
+        bottom = Math.max(bottomOthers, (nb.offsetTop + nb.offsetHeight) / k);
+      } else if (np) {
+        bottom = Math.max(bottomOthers, fbPaginate(nb, k));   // Firefox/Safari: คอลัมน์เดียว ดันบรรทัดที่ล้นไปหน้าถัดไป
+      }
+      // จำนวนหน้า = หน้าที่มีเนื้อหาล่างสุด · สูง = หน้า x A4 + ช่องว่างระหว่างหน้า
+      const gap = pagePrinting ? 0 : PAGE_GAP, step = A4H + gap;
+      const pages = pagePrinting && printPages ? printPages : Math.max(1, Math.ceil((bottom - 0.5) / step));
+      if (pagePrinting && !printPages) printPages = pages;
+      // ตอนพิมพ์: เตี้ยกว่าหน้ากระดาษรวมเล็กน้อย กันเศษพิกเซลล้นเป็นหน้าว่างท้ายไฟล์
+      a4Pane.style.height = (pages * A4H + (pages - 1) * gap) * k - (pagePrinting ? 2 : 0) + "px";
+      drawPages(pages, k, gap);
+    }
+    // ล้างค่าหลายหน้าของช่องโน้ต (ก่อนวัดตำแหน่งใหม่)
+    function clearPaged(nb) {
+      nb.classList.remove("paged", "paged-multi", "paged-fb");
+      nb.style.width = "";
+      ["--pg-cols", "--pg-h", "--pg-row-gap", "--pg-reserve", "--pg-col-gap", "--pg-top", "--pg-left", "--pg-w"].forEach(v => nb.style.removeProperty(v));
+    }
+    // ช่องโน้ตไหลเป็นคอลัมน์ในแต่ละหน้า แล้วขึ้นหน้าใหม่: แถวคอลัมน์สูงเท่าพื้นที่พิมพ์ของหน้า ระยะระหว่างแถว = ขอบล่าง + ช่องว่าง + ขอบบน
+    //   p = ตำแหน่งช่องโน้ต (มม.) ที่ layoutA4 วางไว้ · หน้าแรกเว้นที่ด้านบนให้ชื่อเพลง/ข้อความ (--pg-reserve)
+    function applyPaged(nb, p, k, lineMm) {
+      const gap = pagePrinting ? 0 : PAGE_GAP, step = A4H + gap;
+      const pi = Math.max(0, Math.floor(p.y / step));        // ช่องโน้ตเริ่มที่หน้าไหน (ลากไปหน้าอื่นได้)
+      const ly = p.y - pi * step;                             // ตำแหน่งในหน้านั้น
+      const top0 = Math.min(ly, PAGE_MY);                     // ขอบบนของทุกหน้า
+      const avail = A4H - top0 - PAGE_MY;                     // พื้นที่พิมพ์ต่อหน้า
+      const reserve = Math.max(0, Math.min(ly - top0, avail - 2 * lineMm));
+      const h = pageCols > 1 ? avail - reserve : avail;       // หลายคอลัมน์: ทุกหน้าเว้นหัวเท่ากัน (หัวคร่อมทุกคอลัมน์)
+      nb.classList.add("paged");
+      nb.classList.toggle("paged-multi", pageCols > 1);
+      nb.style.top = (pi * step + top0) * k + "px";
+      nb.style.setProperty("--pg-top", nb.style.top);     // ตอนพิมพ์ใช้ margin แทน top (ดู @media print)
+      nb.style.setProperty("--pg-left", p.x * k + "px");
+      nb.style.width = Math.max(30, A4W - p.x - A4_MARGIN) * k + "px";
+      nb.style.setProperty("--pg-cols", pageCols);
+      nb.style.setProperty("--pg-h", h * k + "px");
+      nb.style.setProperty("--pg-row-gap", (step - h) * k + "px");
+      nb.style.setProperty("--pg-reserve", reserve * k + "px");
+      nb.style.setProperty("--pg-col-gap", PAGE_COL_GAP * k + "px");
+    }
+    // ----- เบราว์เซอร์ที่ไม่มี column-wrap (Firefox/Safari): แบ่งหน้าแบบคอลัมน์เดียว -----
+    // แทรกตัวเว้นระยะ .pg-spacer หน้าบรรทัดที่ล้นขอบล่างของหน้า ให้บรรทัดนั้นขึ้นต้นหน้าถัดไป
+    //   ช่องพิมพ์โน้ต: <span contenteditable=false> ในข้อความ (nodeText/walkText ข้าม ไม่นับเป็นตัวอักษร)
+    //   ตารางโน้ต: แถว <tr> ว่าง / <div> ก่อนป้าย · คืนค่าขอบล่างของบรรทัดสุดท้าย (มม.)
+    let fbComposing = false;   // กำลังพิมพ์ผ่าน IME: ห้ามแก้ DOM ในช่อง (รอจบแล้วจัดใหม่)
+    function fbStart(f, s) {   // ตำแหน่งต้นบรรทัด (หลังตัวเว้นระยะที่อยู่ตรงนั้น)
+      let { node, offset } = domAt(f, s);
+      if (node.nodeType === 3 && offset === node.length && node.parentNode) {
+        offset = [...node.parentNode.childNodes].indexOf(node) + 1;
+        node = node.parentNode;
+      }
+      while (node.nodeType === 1 && isPgSpacer(node.childNodes[offset])) offset++;
+      return { node, offset };
+    }
+    function fbSpacer(tag, h) {
+      const sp = document.createElement(tag);
+      sp.className = "pg-spacer";
+      sp.setAttribute("aria-hidden", "true");
+      if (tag === "tr") { const td = sp.insertCell(); td.colSpan = 99; td.style.height = h + "px"; }
+      else { sp.contentEditable = "false"; sp.style.height = h + "px"; }
+      return sp;
+    }
+    function fbTextItems(f, y) {
+      const text = nodeText(f), cs = getComputedStyle(f);
+      const lh = parseFloat(cs.lineHeight) || 29;
+      let prevB = y(f.getBoundingClientRect().top) + (parseFloat(cs.paddingTop) || 0);
+      const out = [];
+      for (let s = 0; s < text.length || s === 0;) {
+        let e = text.indexOf("\n", s);
+        if (e < 0) e = text.length;
+        let top = null, bottom = null;
+        if (e > s) {
+          const a = fbStart(f, s), b = domAt(f, e), r = document.createRange();
+          r.setStart(a.node, a.offset);
+          r.setEnd(b.node, b.offset);
+          for (const q of r.getClientRects()) {
+            if (!q.height) continue;
+            top = top === null ? y(q.top) : Math.min(top, y(q.top));
+            bottom = bottom === null ? y(q.bottom) : Math.max(bottom, y(q.bottom));
+          }
+        }
+        if (top === null) { top = prevB; bottom = top + lh; }   // บรรทัดว่าง: ต่อจากบรรทัดก่อน
+        const at = s;
+        out.push({ top, bottom, insert: h => {
+          const p = fbStart(f, at), sp = fbSpacer("span", h);
+          if (p.node.nodeType === 3) {
+            if (p.offset > 0) p.node.parentNode.insertBefore(sp, p.node.splitText(p.offset));
+            else p.node.parentNode.insertBefore(sp, p.node);
+          } else p.node.insertBefore(sp, p.node.childNodes[p.offset] || null);
+        } });
+        prevB = bottom;
+        if (e >= text.length) break;
+        s = e + 1;
+      }
+      return out;
+    }
+    function fbGridItems(g, y) {
+      return [...g.querySelectorAll("tr:not(.pg-spacer), .a4-grid-label, .a4-grid-new")].map(el => {
+        const r = el.getBoundingClientRect();
+        return { top: y(r.top), bottom: y(r.bottom), insert: h => el.parentNode.insertBefore(fbSpacer(el.tagName === "TR" ? "tr" : "div", h), el) };
+      }).filter(it => it.bottom > it.top);
+    }
+    function fbPaginate(nb, k) {
+      const grid = nb.querySelector(".a4-grid:not([hidden])");
+      const root = grid || nb.querySelector(".a4-notes");
+      nb.classList.add("paged-fb");
+      nb.style.setProperty("--pg-top", nb.style.top);
+      nb.style.setProperty("--pg-left", nb.style.left);
+      const pr = a4Pane.getBoundingClientRect();
+      const sc = pr.width / (a4Pane.offsetWidth || 1) || 1;   // ซูม
+      const y = v => (v - pr.top) / sc;
+      const step = (A4H + (pagePrinting ? 0 : PAGE_GAP)) * k;
+      const spacers = [...root.querySelectorAll(".pg-spacer")].map(el => {
+        const r = el.getBoundingClientRect();
+        return { el, top: y(r.top), h: r.height / sc };
+      });
+      const items = grid ? fbGridItems(grid, y) : fbTextItems(root, y);
+      // ตำแหน่งตอนไม่มีตัวเว้นระยะ แล้วคำนวณใหม่ว่าบรรทัดไหนต้องดันลง
+      const above = t => spacers.reduce((a, sp) => sp.top < t - 0.5 ? a + sp.h : a, 0);
+      let shift = 0, lastB = (nb.offsetTop + nb.offsetHeight);
+      const want = [];
+      items.forEach((it, i) => {
+        const raw = above(it.top);
+        const t = it.top - raw + shift, b = it.bottom - raw + shift;
+        if (i > 0) {
+          const p = Math.max(0, Math.floor(t / step));
+          if (b > p * step + (A4H - PAGE_MY) * k + 0.5) {
+            const h = (p + 1) * step + PAGE_MY * k - t;
+            if (h > 0) { want.push({ i, h }); shift += h; }
+          }
+        }
+        lastB = it.bottom - raw + shift;
+      });
+      // ตัวเว้นระยะเดิมอยู่หน้าบรรทัดไหน: ไม่เปลี่ยน = ไม่แตะ DOM (ไม่กวนเคอร์เซอร์/ย้อนกลับ)
+      const have = spacers.map(sp => ({ i: items.findIndex(it => it.top >= sp.top + sp.h - 0.5), h: sp.h }));
+      const same = have.length === want.length && have.every((x, j) => x.i === want[j].i && Math.abs(x.h - want[j].h) < 1);
+      if (!same && !(fbComposing && !grid)) {
+        spacers.forEach(sp => sp.el.remove());
+        for (let j = want.length - 1; j >= 0; j--) items[want[j].i].insert(want[j].h);
+        if (!grid) fbFixCaret(root);
+      }
+      nb.style.setProperty("--pg-w", nb.offsetWidth + "px");
+      return items.length ? lastB / k : (nb.offsetTop + nb.offsetHeight) / k;
+    }
+    // เคอร์เซอร์ที่ต้นบรรทัด (ก่อนตัวเว้นระยะ) → ย้ายไปหลังตัวเว้นระยะ ให้อยู่บนหน้าใหม่พร้อมบรรทัด
+    function fbFixCaret(f) {
+      const sel = getSelection();
+      if (!sel.rangeCount || !sel.isCollapsed || !f.contains(sel.anchorNode)) return;
+      let n = sel.anchorNode, o = sel.anchorOffset, next;
+      if (n.nodeType === 3) { if (o < n.length) return; next = n.nextSibling; }
+      else next = n.childNodes[o];
+      if (!isPgSpacer(next)) return;
+      while (isPgSpacer(next.nextSibling)) next = next.nextSibling;
+      sel.collapse(next.parentNode, [...next.parentNode.childNodes].indexOf(next) + 1);
+    }
+    // กระดาษแต่ละหน้า (ด้านหลังเนื้อหา) พร้อมเลขหน้ามุมขวาล่าง (เฉพาะบนจอ เมื่อมีมากกว่า 1 หน้า)
+    function drawPages(n, k, gap) {
+      let pagesLayer = a4Pane.querySelector(":scope > .a4-pages");   // สร้างครั้งแรกที่จัดหน้า
+      if (!pagesLayer) {
+        pagesLayer = document.createElement("div");
+        pagesLayer.className = "a4-pages";
+        pagesLayer.setAttribute("aria-hidden", "true");
+        a4Pane.prepend(pagesLayer);
+      }
+      a4Pane.closest(".sheet").classList.add("paged");
+      while (pagesLayer.children.length > n) pagesLayer.lastChild.remove();
+      while (pagesLayer.children.length < n) pagesLayer.appendChild(Object.assign(document.createElement("div"), { className: "a4-pagebg" }));
+      [...pagesLayer.children].forEach((pg, i) => {
+        pg.style.top = i * (A4H + gap) * k + "px";
+        pg.style.height = A4H * k - (pagePrinting ? 2 : 0) + "px";   // พิมพ์: ไม่ให้เศษพิกเซลล้นไปเป็นหน้าว่าง
+        if (n > 1) pg.dataset.no = `${i + 1} / ${n}`; else delete pg.dataset.no;
+      });
     }
     window.addEventListener("resize", layoutA4);
 
@@ -2976,6 +3429,34 @@
     zoomVal.className = "a4-zoom-val"; zoomVal.title = "คลิก: พอดีจอ / 100%";
     zoomBox.append(zoomOut, zoomVal, zoomIn);
     document.getElementById("a4PartsBar").appendChild(zoomBox);
+
+    // ตั้งค่าหน้ากระดาษ: [แนวตั้ง][แนวนอน] คอลัมน์ [−] n [+] (สร้างด้วย JS: index.js ผูกทุก <button> ตอนโหลด)
+    const pageBox = document.createElement("span");
+    pageBox.className = "a4-pagesetup";
+    pageBox.setAttribute("role", "group");
+    pageBox.setAttribute("aria-label", "ตั้งค่าหน้ากระดาษ");
+    const mkPgBtn = (text, title) => Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
+    const pgPortrait = mkPgBtn("▯ ตั้ง", "กระดาษ A4 แนวตั้ง");
+    const pgLandscape = mkPgBtn("▭ นอน", "กระดาษ A4 แนวนอน");
+    const pgColDec = mkPgBtn("−", "ลดจำนวนคอลัมน์");
+    const pgColVal = Object.assign(document.createElement("span"), { className: "pg-cols-val" });
+    const pgColInc = mkPgBtn("+", "เพิ่มจำนวนคอลัมน์ (โน้ตเต็มคอลัมน์แล้วไหลไปคอลัมน์ถัดไป แล้วขึ้นหน้าใหม่)");
+    pageBox.append(Object.assign(document.createElement("span"), { textContent: "กระดาษ" }), pgPortrait, pgLandscape,
+      Object.assign(document.createElement("span"), { textContent: "คอลัมน์" }), pgColDec, pgColVal, pgColInc);
+    document.getElementById("a4PartsBar").insertBefore(pageBox, zoomBox);
+    window.updatePageSetupUI = () => {
+      pgPortrait.setAttribute("aria-pressed", String(pageOrient === "portrait"));
+      pgLandscape.setAttribute("aria-pressed", String(pageOrient === "landscape"));
+      pgColVal.textContent = PAGED ? pageCols : 1;   // Firefox/Safari: คอลัมน์เดียว (ค่าใน markup คงไว้)
+      pgColDec.disabled = !PAGED || pageCols <= 1;
+      pgColInc.disabled = !PAGED || pageCols >= 4;
+      if (!PAGED) [pgColDec, pgColVal, pgColInc].forEach(el => { el.title = "หลายคอลัมน์ใช้ได้ใน Chrome / Edge"; });
+    };
+    pgPortrait.addEventListener("click", () => setPageSetup("portrait", pageCols, true));
+    pgLandscape.addEventListener("click", () => setPageSetup("landscape", pageCols, true));
+    pgColDec.addEventListener("click", () => setPageSetup(pageOrient, pageCols - 1, true));
+    pgColInc.addEventListener("click", () => setPageSetup(pageOrient, pageCols + 1, true));
+    updatePageSetupUI();
 
     let a4ZoomMode = "fit";
     try { a4ZoomMode = localStorage.getItem(ZOOM_STORE) || "fit"; } catch (e) {}
@@ -3052,6 +3533,18 @@
     // PDF: ใช้หน้าต่างพิมพ์ของเบราว์เซอร์ (ปลายทาง "บันทึกเป็น PDF") ได้กระดาษโน้ต A4 ของหน้าพิมพ์โน้ตเสมอ
     // (อยู่ Markup = สลับไปชั่วคราวแล้วกลับ) · ชื่อไฟล์เริ่มต้น = ชื่อเพลง
     let printRestore = null;
+    // วันเวลาสำหรับชื่อไฟล์ (เวลาเครื่องผู้ใช้): YYYY-MM-DD HH.MM · ไม่ใช้ ":" เพราะห้ามใช้ในชื่อไฟล์
+    function fileStamp(d = new Date()) {
+      const p = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
+    }
+    // ชื่อไฟล์ PDF: ชื่อเพลง - ผู้ประพันธ์/ทาง - วันเวลา เช่น "ลาวดวงเดือน - ทางครูมนตรี - 2026-12-19 15.41"
+    // (ไม่มีผู้ประพันธ์ = ข้ามส่วนนั้น) · ตัดอักขระที่ใช้ในชื่อไฟล์ไม่ได้ เช่น / \ : * ? " < > |
+    function pdfFileName() {
+      const clean = v => String(v || "").replace(/[\\/:*?"<>|\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+      const composer = clean(parseHeader(splitThm(thmBox.value).header || "").meta.composer);
+      return [clean(songTitle()), composer, fileStamp()].filter(Boolean).join(" - ");
+    }
     function songTitle() {
       const head = splitThm(thmBox.value).header || "";
       return head.split("(")[0].trim() || "โน้ตเพลง";
@@ -3061,13 +3554,15 @@
       const mode = document.body.dataset.editMode;
       printRestore = { mode, title: document.title };
       if (mode !== "wysiwyg") setEditMode("wysiwyg");
-      document.title = songTitle();
+      pagePrinting = true; printPages = 0; layoutA4();   // พิมพ์: ไม่มีช่องว่างระหว่างหน้า (หน้าละหนึ่งแผ่นพอดี)
+      document.title = pdfFileName();   // ชื่อไฟล์ PDF = document.title
     });
     window.addEventListener("afterprint", () => {
       if (!printRestore) return;
       const r = printRestore;
       printRestore = null;
       document.title = r.title;
+      pagePrinting = false; printPages = 0; layoutA4();
       if (r.mode !== "wysiwyg") setEditMode(r.mode);
       else if (window.applyA4Zoom) applyA4Zoom();
       try { localStorage.setItem("editMode", r.mode); } catch (e) {}
@@ -3289,7 +3784,8 @@
           if (c.nodeType === 3) { if (visit(c, n, c.length)) return true; n += c.length; }
           else if (c.nodeName === "BR") { if (visit(c, n, 1)) return true; n += 1; }
           else if (c.nodeType === 1) {
-            if (/^(DIV|P)$/.test(c.nodeName) && c.previousSibling) n += 1;
+            if (isPgSpacer(c)) continue;
+            if (/^(DIV|P)$/.test(c.nodeName) && realPrev(c)) n += 1;
             if (step(c)) return true;
           }
         }
@@ -3373,7 +3869,8 @@
         return [...r.getClientRects()].filter(q => q.height > 0);
       };
       const atLineStart = o === 0 || text[o - 1] === "\n";
-      if (o < text.length && (text[o] !== "\n" || atLineStart) && !(preferPrev && !atLineStart)) {
+      // บรรทัดว่าง (ตัวที่ o เป็น \n = <br>): ไม่ใช้กรอบของ <br> (ในช่องหลายคอลัมน์/หลายหน้า ตำแหน่ง <br> ไม่ตรง) → วัดด้วย span ชั่วคราวด้านล่าง
+      if (o < text.length && text[o] !== "\n" && !(preferPrev && !atLineStart)) {
         const q = span(o, o + 1)[0];
         if (q) return { x: q.left, top: q.top, h: q.height };
       }
@@ -3382,9 +3879,25 @@
         const q = rs[rs.length - 1];
         if (q) return { x: q.right, top: q.top, h: q.height };
       }
+      // บรรทัดว่าง (ไม่มีกรอบตัวอักษร): วาง span ชั่วคราวที่ตำแหน่งนั้นแล้ววัด
+      // (ไม่คำนวณจาก เลขบรรทัด x ความสูงบรรทัด เพราะช่องโน้ตไหลหลายคอลัมน์/หลายหน้าได้)
+      const d = domAt(notesField, o);
+      if (d && d.node) {
+        const probe = document.createElement("span");
+        probe.textContent = "\u200b";
+        const n = d.node, off = d.offset, parent = n.nodeType === 3 ? n.parentNode : n;
+        if (n.nodeType !== 3) n.insertBefore(probe, n.childNodes[off] || null);
+        else if (off === 0) parent.insertBefore(probe, n);
+        else if (off >= n.length) parent.insertBefore(probe, n.nextSibling);
+        else { r.setStart(n, off); r.collapse(true); r.insertNode(probe); }
+        const q = probe.getBoundingClientRect();
+        probe.remove();
+        if (n.nodeType === 3 && off > 0 && off < n.length) parent.normalize();   // รวมโหนดข้อความที่ถูกแยกกลับ
+        if (q.height) return { x: q.left, top: q.top, h: q.height };
+      }
       const f = notesField.getBoundingClientRect();
       const lh = parseFloat(getComputedStyle(notesField).lineHeight) || 28;
-      const lines = text.slice(0, o).split("\n").length - 1;   // บรรทัดว่างท้ายข้อความ
+      const lines = text.slice(0, o).split("\n").length - 1;   // สำรอง
       const k = f.width / (notesField.offsetWidth || 1);
       return { x: f.left + 4 * k, top: f.top + (2 + lines * lh) * k, h: lh * k };
     }
@@ -3682,10 +4195,50 @@
       });
     }
     if (window.ResizeObserver) new ResizeObserver(() => renderOverlays()).observe(notesField);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => renderOverlays());
+    if (document.fonts && document.fonts.ready) {
+      // ฟอนต์โหลดเสร็จ: ความสูงหัวกระดาษ/บรรทัดเปลี่ยน → จัดหน้าใหม่ (ไม่งั้นจำนวนหน้าบนจอไม่ตรงกับตอนพิมพ์)
+      const relayout = () => { layoutA4(); renderOverlays(); };
+      document.fonts.ready.then(relayout);
+      document.fonts.addEventListener?.("loadingdone", relayout);
+    }
 
     // พิมพ์/วาง ">" ในช่องพิมพ์โน้ต = กำหนดจุดเริ่ม/หยุดเล่น (ตัดตัวอักษรออก เหลือเป็นเครื่องหมาย)
     // ทำงานก่อน input ของ wireBlock (ที่บันทึกลง #thm) เพราะผูกไว้ก่อน
+    // Firefox/Safari แบ่งหน้า: Backspace/Delete ที่ขึ้นบรรทัดซึ่งมีตัวเว้นระยะคั่น (บรรทัดถัดไปอยู่หน้าใหม่)
+    // เบราว์เซอร์ลบข้ามกล่อง contenteditable=false ไม่ได้ → เลือก "ขึ้นบรรทัด + ตัวเว้นระยะ" ไว้ แล้วให้ลบตามปกติ
+    notesField.addEventListener("keydown", e => {
+      if ((e.key !== "Backspace" && e.key !== "Delete") || e.isComposing || PAGED) return;
+      const sel = getSelection();
+      if (!sel.rangeCount || !sel.isCollapsed || !notesField.querySelector(".pg-spacer")) return;
+      const o = caretOffset(notesField);
+      if (o == null) return;
+      const at = e.key === "Backspace" ? o - 1 : o;
+      if (nodeText(notesField)[at] !== "\n") return;
+      const st = fbStart(notesField, at + 1);
+      const before = st.node.nodeType === 3 ? (st.offset ? null : st.node.previousSibling) : st.node.childNodes[st.offset - 1];
+      if (!isPgSpacer(before)) return;
+      const a = domAt(notesField, at), r = document.createRange();
+      r.setStart(a.node, a.offset);
+      r.setEnd(st.node, st.offset);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }, true);
+    // คัดลอก/ตัด: ไม่เอาตัวเว้นระยะ (บล็อก) ไปเป็นบรรทัดว่างเกิน
+    const copyNoSpacer = e => {
+      const sel = getSelection();
+      if (!sel.rangeCount || sel.isCollapsed) return;
+      const frag = sel.getRangeAt(0).cloneContents();
+      if (!frag.querySelector(".pg-spacer")) return;
+      const d = document.createElement("div");
+      d.appendChild(frag);
+      e.clipboardData.setData("text/plain", nodeText(d));
+      e.preventDefault();
+      if (e.type === "cut") document.execCommand("delete");
+    };
+    notesField.addEventListener("copy", copyNoSpacer);
+    notesField.addEventListener("cut", copyNoSpacer);
+    a4Pane.addEventListener("compositionstart", () => { fbComposing = true; });
+    a4Pane.addEventListener("compositionend", () => { fbComposing = false; if (!PAGED) setTimeout(layoutA4); });
     notesField.addEventListener("input", () => {
       let text = fieldText(notesField);
       let added = [];
@@ -3785,7 +4338,7 @@
     // - บรรทัด (ท่อน 1) = ป้ายชื่อท่อน, (ข้อความ) กลางบรรทัด = ช่องข้อความ, บรรทัดว่าง = เว้นระหว่างตาราง
     // - ">" (จุดเริ่ม/หยุดเล่น) ไม่แสดงในช่อง แสดงเป็น ▶ มุมช่อง และเลื่อนตามเมื่อแก้ไข
     // - เปิด "แทรกช่องว่าง" อยู่: พิมพ์เกิน 4 จังหวะ ล้นไปช่องถัดไปเอง
-    var a4GridOn = false, gridCommitting = false, gridPadNow = 6;
+    var a4GridOn = false, gridCommitting = false, gridPadNow = 6, noteGapNow = 0;
     var gSel = null, gDrag = null;   // ช่วงที่เลือกหลายช่องในตารางโน้ต { a, b } / ช่องที่เริ่มลาก (ดู gSetSel)
     const gridEl = document.createElement("div");
     gridEl.className = "a4-grid";
@@ -4310,7 +4863,7 @@
           if (!atEdge) return;
           dest = items[items.indexOf(f) + (e.key === "ArrowLeft" ? -1 : 1)];
         } else {
-          const rows = [...gridEl.querySelectorAll("tr, .a4-grid-label")];
+          const rows = [...gridEl.querySelectorAll("tr:not(.pg-spacer), .a4-grid-label")];
           const row = f.closest("tr") || f;
           const target = rows[rows.indexOf(row) + (e.key === "ArrowUp" ? -1 : 1)];
           if (target) {
@@ -4407,11 +4960,28 @@
         e.preventDefault();
         if (g.type === "ghost" || g.start === 0) { const prev = gridEls[idx - 1]; if (prev && g.type === "ghost") gridCaret(prev, elText(prev).length); return; }
         // รวมกับช่อง/บรรทัดก่อนหน้า: ลบช่องว่างหรือขึ้นบรรทัดที่คั่นอยู่
+        // (บรรทัดว่างไม่มีแถวในตาราง มองไม่เห็น → ลบรวดเดียวทั้งหมด ไม่ต้องกดหลายครั้ง)
         let i = g.start;
-        if (raw[i - 1] === "\n") i--;
-        else while (i > 0 && /[ \t]/.test(raw[i - 1])) i--;
-        let nr = raw.slice(0, i) + raw.slice(g.start);
-        let caret = i;
+        while (i > 0 && /\s/.test(raw[i - 1])) i--;
+        const sep = i > 0 && raw.slice(i, g.start).includes("\n") ? " " : "";   // รวมบรรทัด: ห้องยังแยกกัน
+        let nr = raw.slice(0, i) + sep + raw.slice(g.start);
+        let caret = i + sep.length;
+        const ls = nr.lastIndexOf("\n", caret - 1) + 1;
+        let le = nr.indexOf("\n", ls); if (le < 0) le = nr.length;
+        const line = nr.slice(ls, le), f = formatLine(line);
+        if (f !== line) { caret = ls + formatLine(line.slice(0, caret - ls)).length; nr = nr.slice(0, ls) + f + nr.slice(le); }
+        gridCommit(nr, caret);
+        return;
+      }
+      // Delete ท้ายช่อง: ดึงช่อง/บรรทัดถัดไปมารวม (ข้ามบรรทัดว่างที่มองไม่เห็นด้วย)
+      if (e.key === "Delete" && collapsed && (g.type === "cell" || g.type === "ghost") && c === text.length) {
+        let j = g.end;
+        while (j < raw.length && /\s/.test(raw[j])) j++;
+        if (j === g.end) return;
+        e.preventDefault();
+        const sep = g.end > 0 && j < raw.length && raw.slice(g.end, j).includes("\n") ? " " : "";
+        let nr = raw.slice(0, g.end) + sep + raw.slice(j);
+        let caret = g.end;
         const ls = nr.lastIndexOf("\n", caret - 1) + 1;
         let le = nr.indexOf("\n", ls); if (le < 0) le = nr.length;
         const line = nr.slice(ls, le), f = formatLine(line);
@@ -4423,7 +4993,7 @@
       if (e.key === "ArrowLeft" && collapsed && c === 0 && idx > 0) { e.preventDefault(); const p = gridEls[idx - 1]; gridCaret(p, elText(p).length); return; }
       if (e.key === "ArrowRight" && collapsed && c === text.length && idx < gridEls.length - 1) { e.preventDefault(); gridCaret(gridEls[idx + 1], 0); return; }
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-        const rows = [...gridEl.querySelectorAll("tr, .a4-grid-label, .a4-grid-new")];
+        const rows = [...gridEl.querySelectorAll("tr:not(.pg-spacer), .a4-grid-label, .a4-grid-new")];
         const row = el.closest("tr") || el;
         const ri = rows.indexOf(row) + (e.key === "ArrowUp" ? -1 : 1);
         if (ri < 0 || ri >= rows.length) return;
@@ -5022,7 +5592,18 @@
 
     // ===== ระดับเสียง: เสียงหลัก / เครื่องดนตรี / เครื่องดนตรีอื่น (ฉิ่ง, กลองแขก) =====
     const volInputs = [...document.querySelectorAll("input[data-vol]")];
-    const volShow = inp => { inp.nextElementSibling.textContent = inp.value + "%"; inp.style.setProperty("--v", inp.value + "%"); };
+    // ตำแหน่งไฟระดับบนราง: --p = ค่าปัจจุบัน, --z = จุดศูนย์ (ไฟวิ่งจากศูนย์ไปยังหัวจับ)
+    const rangeFill = (inp, zero = +inp.min) => {
+      const pos = v => ((v - inp.min) / (inp.max - inp.min) * 100) + "%";
+      inp.style.setProperty("--p", pos(inp.value));
+      inp.style.setProperty("--z", pos(zero));
+    };
+    const volShow = inp => {
+      const out = inp.nextElementSibling;
+      out.textContent = inp.value + "%";
+      out.classList.toggle("hot", +inp.value > 100);   // เกิน 100% = เร่งเกน (สีส้ม)
+      rangeFill(inp);
+    };
     volInputs.forEach(inp => {
       inp.value = rtttlPlay.getVolume(inp.dataset.vol);
       volShow(inp);
@@ -5030,7 +5611,7 @@
       inp.addEventListener("dblclick", () => { inp.value = 100; inp.dispatchEvent(new Event("input")); });   // ดับเบิลคลิก = 100%
     });
     const hlBox = document.getElementById("hlDelay");
-    const hlShow = () => { hlBox.nextElementSibling.textContent = (hlBox.value > 0 ? "+" : "") + hlBox.value + " ms"; };
+    const hlShow = () => { hlBox.nextElementSibling.textContent = (hlBox.value > 0 ? "+" : "") + hlBox.value + " ms"; rangeFill(hlBox, 0); };
     hlBox.value = rtttlPlay.getHighlightDelay();
     hlShow();
     hlBox.addEventListener("input", () => { rtttlPlay.setHighlightDelay(hlBox.value); hlShow(); });
@@ -5058,30 +5639,65 @@
       else setRhythm(true, act === "rhythm");
     }, true);
 
-    // ----- ระยะห่างตารางโน้ต (แถบส่วนบนหน้า A4 แสดงเมื่อเปิดตารางโน้ต): ระยะซ้าย-ขวาในแต่ละห้อง -----
-    const GRID_PAD_DEF = 6;
-    const gridPadBox = document.createElement("label");
+    // ----- ระยะห่างตารางโน้ต (แถบส่วนบนหน้า A4 แสดงเมื่อเปิดตารางโน้ต) -----
+    //   ระยะห้อง = ระยะซ้าย-ขวาในแต่ละห้อง (--grid-pad) · ระยะโน้ต = ระยะห่างระหว่างตัวโน้ตในห้อง (--note-gap)
+    //   ปุ่ม − ค่า + (แบบเดียวกับซูมกระดาษ) · คลิกค่า = ค่าเริ่มต้น · กดค้าง = ปรับต่อเนื่อง
+    const gridPadBox = document.createElement("span");
     gridPadBox.className = "a4-grid-pad";
-    gridPadBox.title = "ระยะห่างซ้าย-ขวาในห้องของตารางโน้ต (ดับเบิลคลิก = ค่าเริ่มต้น)";
-    const gridPadIn = Object.assign(document.createElement("input"), { type: "range", min: 0, max: 30, step: 1 });
-    const gridPadOut = document.createElement("output");
-    gridPadBox.append("ระยะห่างตาราง", gridPadIn, gridPadOut);
     document.getElementById("a4PartsBar").insertBefore(gridPadBox, document.querySelector("#a4PartsBar .a4-zoom"));
-    function setGridPad(v, redraw) {
-      v = Math.max(0, Math.min(30, Math.round(Number(v))));
-      if (!Number.isFinite(v)) v = GRID_PAD_DEF;
-      gridPadNow = v;
-      gridPadIn.value = v;
-      gridPadOut.textContent = v + "px";
-      document.documentElement.style.setProperty("--grid-pad", v + "px");
-      try { localStorage.setItem("a4GridPad", String(v)); } catch (e) {}
-      if (redraw && a4GridOn) { renderGrid(); layoutA4(); renderOverlays(); }
+    function makeGridStepper({ label, title, min, max, def, store, cssVar, apply }) {
+      const box = document.createElement("span");
+      box.className = "a4-step";
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", title);
+      box.title = title;
+      const dec = document.createElement("button");
+      const out = document.createElement("button");
+      const inc = document.createElement("button");
+      dec.type = out.type = inc.type = "button";
+      dec.textContent = "−"; dec.title = "ลด" + label;
+      inc.textContent = "+"; inc.title = "เพิ่ม" + label;
+      out.className = "a4-step-val"; out.title = "คลิก: ค่าเริ่มต้น (" + def + "px)";
+      box.append(Object.assign(document.createElement("span"), { textContent: label }), dec, out, inc);
+      gridPadBox.appendChild(box);
+      let now = def;
+      function set(v, redraw) {
+        v = Math.round(Number(v));
+        if (!Number.isFinite(v)) v = def;
+        now = v = Math.max(min, Math.min(max, v));
+        out.textContent = v + "px";
+        dec.disabled = v <= min;
+        inc.disabled = v >= max;
+        document.documentElement.style.setProperty(cssVar, v + "px");
+        apply(v);
+        try { localStorage.setItem(store, String(v)); } catch (e) {}
+        if (redraw && a4GridOn) { renderGrid(); layoutA4(); renderOverlays(); }
+        if (redraw && window.syncFontMeta) syncFontMeta();   // บันทึกลง (#font grid=...) ใน markup
+      }
+      let saved = def;
+      try { const v = localStorage.getItem(store); if (v !== null && v !== "") saved = Number(v); } catch (e) {}
+      set(saved, false);
+      // กดค้างที่ − / + = ปรับซ้ำ (หน่วงครั้งแรก แล้วเร่งขึ้น)
+      [[dec, -1], [inc, 1]].forEach(([btn, d]) => {
+        let timer = 0;
+        const stop = () => { clearTimeout(timer); timer = 0; };
+        const step = delay => {
+          if (btn.disabled) return stop();
+          set(now + d, true);
+          timer = setTimeout(() => step(Math.max(50, delay * 0.8)), delay);
+        };
+        btn.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); stop(); step(400); });
+        ["pointerup", "pointerleave", "pointercancel"].forEach(t => btn.addEventListener(t, stop));
+        btn.addEventListener("click", e => { if (e.detail === 0) set(now + d, true); });   // แป้นพิมพ์ Enter/Space
+      });
+      out.addEventListener("click", () => set(def, true));
+      return set;
     }
-    let gridPadSaved = GRID_PAD_DEF;
-    try { const v = localStorage.getItem("a4GridPad"); if (v !== null && v !== "") gridPadSaved = Number(v); } catch (e) {}
-    setGridPad(gridPadSaved, false);
-    gridPadIn.addEventListener("input", () => setGridPad(gridPadIn.value, true));
-    gridPadIn.addEventListener("dblclick", () => setGridPad(GRID_PAD_DEF, true));
+    const GRID_PAD_DEF = 6, NOTE_GAP_DEF = 0;
+    const setGridPad = makeGridStepper({ label: "ระยะห้อง", title: "ระยะห่างซ้าย-ขวาในห้องของตารางโน้ต", min: 0, max: 30, def: GRID_PAD_DEF,
+      store: "a4GridPad", cssVar: "--grid-pad", apply: v => { gridPadNow = v; } });
+    const setNoteGap = makeGridStepper({ label: "ระยะโน้ต", title: "ระยะห่างระหว่างตัวโน้ตในห้องของตารางโน้ต", min: 0, max: 20, def: NOTE_GAP_DEF,
+      store: "a4NoteGap", cssVar: "--note-gap", apply: v => { noteGapNow = v; } });
 
     // ปุ่มเปิด/ปิดใน ตัวช่วยการพิมพ์ (สร้างด้วย JS เพราะ index.js ผูกทุก <button> ตอนโหลด)
     const gridBtn = document.createElement("button");
@@ -5154,36 +5770,65 @@
       t.field.focus();
     });
 
-    // ----- ข้อมูลแบบอักษรของเพลง (#font ...) -----
-    // เก็บในหัวเพลงก่อน ":" เช่น (#font title=Mali,28,bi music=Lomaputta,20,b)
-    //   ค่า = แบบอักษร,ขนาด,รูปแบบ (b=หนา i=เอียง u=ขีดเส้นใต้) เฉพาะชื่อเพลงและโน้ตดนตรี
-    // ไม่แสดงในช่องพิมพ์ (ตัดออกทุกครั้งที่ตั้งค่า #thm แล้วนำไปใช้ทันที)
-    // ใส่กลับเฉพาะตอนส่งออก: บันทึกไฟล์ / คัดลอก URL / ประวัติ ผ่าน thmFullText()
+    // ----- ข้อมูลแบบอักษรและการแสดงผลของเพลง (#font ...) -----
+    // เก็บในหัวเพลงก่อน ":" (แสดงใน markup แก้ได้โดยตรง) เช่น
+    //   (#font title=Mali,28,bi text=Sarabun,16, music=Lomaputta,20,b grid=%23c2416b,8,2)
+    //   title/text/music = แบบอักษร,ขนาด,รูปแบบ (b=หนา i=เอียง u=ขีดเส้นใต้)
+    //   grid = สีห้องตารางโน้ต,ระยะห้อง(px),ระยะโน้ต(px)
+    // บันทึกเฉพาะค่าที่ต่างจากค่าเริ่มต้น · เปิดเพลง/แก้ markup = นำค่าไปใช้ทันที · ปรับในแผง = เขียนกลับลง markup
     const FONT_META_RE = /\(#font\b([^)]*)\)/g;
     let pendingFontMeta = null;   // ค่าที่โหลดมาก่อนส่วนแบบอักษรพร้อมใช้งาน
-    function takeFontMeta(v) {
+    let fontMetaApplying = false; // กำลังนำค่าจาก markup ไปใช้: ไม่ต้องเขียนกลับ
+    function parseFontMeta(v) {
       let found = null;
-      const rest = v.replace(FONT_META_RE, (_, body) => { found = body; return ""; });
-      if (found === null) return v;
+      String(v).replace(FONT_META_RE, (_, body) => { found = body; return ""; });
+      if (found === null) return null;
       const meta = {};
       found.trim().split(/\s+/).forEach(kv => {
-        const m = kv.match(/^(title|text|music)=([^,]*),(\d*),([biu]*)$/);
+        let m = kv.match(/^(title|text|music)=([^,]*),(\d*),([biu]*)$/);
         if (m) meta[m[1]] = { family: metaDec(m[2]), size: +m[3] || null, bold: m[4].includes("b"), italic: m[4].includes("i"), underline: m[4].includes("u") };
+        else if ((m = kv.match(/^grid=([^,]*),(\d*),(\d*)$/))) {
+          const color = metaDec(m[1]);
+          meta.grid = { color: /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : "", pad: m[2] === "" ? null : +m[2], gap: m[3] === "" ? null : +m[3] };
+        }
       });
+      return meta;
+    }
+    function takeFontMeta(v) {
+      const meta = parseFontMeta(v);
+      if (!meta) return v;
       if (typeof applyFontMeta === "function" && window.fontsReady) applyFontMeta(meta);
       else pendingFontMeta = meta;
-      return rest;
+      return v;   // เก็บไว้ในข้อความ (แสดงใน markup)
     }
-    // ข้อความทั้งหมดสำหรับส่งออก = ข้อความในช่องพิมพ์ + (#font ...) ในหัวเพลง
-    window.thmFullText = function () {
-      const v = taValue.get.call(thmBox);
+    // ใส่ (#font ...) ล่าสุดในหัวเพลง (แทนของเดิม) · ไม่มีหัวเพลง/ค่าเป็นค่าเริ่มต้นทั้งหมด = ไม่ใส่
+    function withFontMeta(v) {
       const meta = typeof buildFontMeta === "function" && window.fontsReady ? buildFontMeta() : "";
-      if (!meta) return v;
       const i = v.indexOf(":");
-      return i < 0 ? (v ? v + meta + ":" : "") : v.slice(0, i) + meta + v.slice(i);
+      if (i < 0) return meta && v ? v + meta + ":" : v;
+      const head = v.slice(0, i).replace(FONT_META_RE, "");
+      return head + meta + v.slice(i);
+    }
+    // ข้อความทั้งหมดสำหรับส่งออก (บันทึกไฟล์ / คัดลอก URL)
+    window.thmFullText = () => withFontMeta(taValue.get.call(thmBox));
+    // ปรับค่าในแผงแบบอักษร/ตารางโน้ต → เขียน (#font ...) ลงช่องโน้ต (ทำงานเหมือนพิมพ์: บันทึกอัตโนมัติ/เลิกทำได้)
+    let fontSyncing = false;
+    window.syncFontMeta = function () {
+      if (fontMetaApplying || fontSyncing || !window.fontsReady) return;
+      const v = taValue.get.call(thmBox);
+      if (!v.includes(":")) return;   // ยังไม่มีหัวเพลง: ใส่ตอนส่งออก
+      const nv = withFontMeta(v);
+      if (nv === v) return;
+      fontSyncing = true;
+      a4Syncing = true;   // หน้า A4 ไม่ต้องโหลดใหม่ (เปลี่ยนเฉพาะหัวเพลง)
+      try {
+        taValue.set.call(thmBox, nv);
+        thmBox.dispatchEvent(new Event("input", { bubbles: true }));
+        if (window.histNote) histNote();
+      } finally { a4Syncing = false; fontSyncing = false; }
     };
 
-    // เมื่อโค้ดอื่นตั้งค่า #thm (เปิดไฟล์, ประวัติ, URL, คีย์บอร์ดโน้ต) ให้ตัด (#font) ออกและหน้า A4 อัปเดตตาม
+    // เมื่อโค้ดอื่นตั้งค่า #thm (เปิดไฟล์, ประวัติ, URL, คีย์บอร์ดโน้ต) ให้นำ (#font) ไปใช้และหน้า A4 อัปเดตตาม
     const taValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
     Object.defineProperty(thmBox, "value", {
       configurable: true,
@@ -5194,9 +5839,15 @@
         if (window.histNote) histNote();
       }
     });
-    // เพลงจาก URL ถูกใส่ผ่าน innerHTML ก่อนสคริปต์นี้ทำงาน: ตัด (#font) ออกด้วย
-    if (FONT_META_RE.test(taValue.get.call(thmBox))) thmBox.value = taValue.get.call(thmBox);
-    FONT_META_RE.lastIndex = 0;
+    // เพลงจาก URL / บันทึกอัตโนมัติ ถูกใส่ก่อนสคริปต์นี้ทำงาน: นำ (#font) ไปใช้ด้วย
+    takeFontMeta(taValue.get.call(thmBox));
+    // แก้ (#font ...) ในช่อง markup เอง: นำไปใช้เมื่อหยุดพิมพ์ครู่หนึ่ง
+    let fontMetaTimer = 0;
+    thmBox.addEventListener("input", () => {
+      if (fontSyncing || a4Syncing) return;
+      clearTimeout(fontMetaTimer);
+      fontMetaTimer = setTimeout(() => takeFontMeta(taValue.get.call(thmBox)), 400);
+    });
 
     // ===== เลิกทำ / ทำซ้ำ (ปุ่มบนแถบเครื่องมือ + Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z) =====
     // ประวัติเก็บข้อความ #thm ทั้งหมด (ทุกโหมดแก้ไขซิงก์กับ #thm) พิมพ์ต่อเนื่องรวมเป็นขั้นเดียวเมื่อหยุดพิมพ์ 0.6 วินาที
@@ -5337,7 +5988,7 @@
       sys:   { family: "", size: 100, bold: false, italic: false, underline: false },   // size = % ของหน้าจอ
       title: { family: "", size: 26,  bold: true,  italic: false, underline: false },   // size = px บนหน้า A4
       text:  { family: "", size: 15,  bold: false, italic: false, underline: false },   // ข้อความอื่น ผู้ประพันธ์/ทาง ชื่อท่อน (px บนหน้า A4)
-      music: { family: "", size: 18,  bold: false, italic: false, underline: false },   // size = px = ขนาดโน้ตในเครื่องมือพิมพ์โน้ต
+      music: { family: "", size: 18,  bold: false, italic: false, underline: false, gridColor: "#000000" },   // size = px = ขนาดโน้ตในเครื่องมือพิมพ์โน้ต · gridColor = สีห้องตารางโน้ต
     };
     const FONT_STORE = "fontSettings";
     // สำเนากลุ่ม ชื่อเพลง / ข้อความอื่น / โน้ตดนตรี สำหรับ popup แบบอักษร (ดับเบิลคลิกข้อความบนหน้า A4)
@@ -5372,7 +6023,10 @@
       return st;
     }
     let fontSt = loadFontSettings();
-    const saveFontSettings = () => { try { localStorage.setItem(FONT_STORE, JSON.stringify(fontSt)); } catch (e) {} };
+    const saveFontSettings = () => {
+      try { localStorage.setItem(FONT_STORE, JSON.stringify(fontSt)); } catch (e) {}
+      if (window.syncFontMeta) syncFontMeta();   // แบบอักษร/ขนาด/สี → (#font ...) ใน markup ของเพลง
+    };
 
     // เรียกหลัง setTheme ทุกครั้ง (ธีมตั้ง --font-normal / --font-bold ใหม่)
     function applySavedFonts() {
@@ -5386,6 +6040,7 @@
       root.style.setProperty("--a4-text-size", fontSt.text.size + "px");
       const music = fontStack(fontSt.music.family);
       if (music) root.style.setProperty("--mono", music); else root.style.removeProperty("--mono");
+      root.style.setProperty("--grid-color", fontSt.music.gridColor || FONT_GROUPS.music.gridColor);
 
       root.style.setProperty("--sys-zoom", fontSt.sys.size / 100);
       root.style.setProperty("--a4-title-size", fontSt.title.size + "px");
@@ -5398,6 +6053,8 @@
         el.querySelector(".font-family").value = st.family && fontStack(st.family) ? st.family : "";
         el.querySelector(".fs-size").value = st.size;
         el.querySelectorAll(".fs-toggles button").forEach(b => b.setAttribute("aria-pressed", String(!!st[b.dataset.fx])));
+        const color = el.querySelector(".fs-color");
+        if (color) color.value = st.gridColor || FONT_GROUPS.music.gridColor;
       });
       if (typeof layoutA4 === "function") layoutA4();
       if (typeof renderOverlays === "function") renderOverlays();   // ป้ายชื่อท่อนเปลี่ยนขนาดตาม
@@ -5439,6 +6096,24 @@
         fontSt[g][b.dataset.fx] = !fontSt[g][b.dataset.fx];
         refreshFonts();
       }));
+
+      // สีห้องตารางโน้ต: ลากเลือกสี = เปลี่ยนสดบนหน้า A4 · ปล่อย = บันทึก · ดับเบิลคลิก = ดำ (ค่าปริยาย)
+      const color = el.querySelector(".fs-color");
+      if (color) {
+        const setColor = (v, save) => {
+          fontSt[g].gridColor = v;
+          document.documentElement.style.setProperty("--grid-color", v);
+          fontGroupEls.forEach(o => { const c = o.querySelector(".fs-color"); if (c && c !== color) c.value = v; });
+          if (save) saveFontSettings();
+        };
+        color.addEventListener("input", () => setColor(color.value, false));
+        color.addEventListener("change", () => setColor(color.value, true));
+        color.closest("label").addEventListener("dblclick", e => {
+          e.preventDefault();
+          color.value = FONT_GROUPS.music.gridColor;
+          setColor(color.value, true);
+        });
+      }
     });
 
     // ===== ภาษาของระบบ (ตอนนี้มีภาษาไทยภาษาเดียว เตรียมไว้เพิ่มภาษาอื่น) =====
@@ -5486,12 +6161,103 @@
       if (typeof a4GridOn !== "undefined" && a4GridOn && typeof renderGrid === "function") renderGrid();
     }).observe(document.getElementById("thm"), { attributes: true, attributeFilter: ["style"] });
 
+    // ===== รูปแบบเฉพาะกล่องข้อความอื่น (popup เมื่อดับเบิลคลิกกล่องข้อความ) =====
+    // แต่ละกล่องตั้งแบบอักษร/ขนาด/B I U ของตัวเองได้ · "ใช้กับทุกกล่อง" = ทุกกล่องเหมือนกล่องนี้ · "↺ ตามค่ารวม" = กลับไปใช้ค่าในแผงแบบอักษร
+    fontStackLate = fontStack;
+    a4Texts.forEach(applyTextStyle);
+    const boxGroup = document.createElement("div");
+    boxGroup.className = "font-group box-style";
+    boxGroup.dataset.group = "box";
+    boxGroup.innerHTML = `
+      <h4>ข้อความอื่น <small class="box-name"></small></h4>
+      <select class="font-family" aria-label="แบบอักษรของกล่องข้อความนี้"></select>
+      <div class="font-style">
+        <div class="stepper" title="ขนาดข้อความในกล่องนี้ (px)">
+          <button type="button" class="fs-dec">−</button>
+          <input type="number" class="fs-size" min="8" max="72" step="1" aria-label="ขนาดข้อความในกล่องนี้ (px)">
+          <button type="button" class="fs-inc">+</button>
+          <span class="fs-unit">px</span>
+        </div>
+        <span class="fs-toggles">
+          <button type="button" data-fx="bold" title="ตัวหนา"><b>B</b></button>
+          <button type="button" data-fx="italic" title="ตัวเอียง"><i>I</i></button>
+          <button type="button" data-fx="underline" title="ขีดเส้นใต้"><u>U</u></button>
+        </span>
+      </div>
+      <div class="box-style-btns">
+        <button type="button" class="box-all" title="ทุกกล่องข้อความอื่นใช้แบบอักษร ขนาด และรูปแบบเดียวกับกล่องนี้">ใช้กับทุกกล่อง</button>
+        <button type="button" class="box-reset" title="กล่องนี้กลับไปใช้ค่ารวมในแผงแบบอักษร › ข้อความอื่น">↺ ตามค่ารวม</button>
+      </div>`;
+    fontPopGroups.box = boxGroup;
+    const boxSel = boxGroup.querySelector(".font-family");
+    const boxSize = boxGroup.querySelector(".fs-size");
+    [["", "ตามค่ารวม / ธีม", ""], ...FONT_CHOICES].forEach(([name, label, generic]) => {
+      const o = document.createElement("option");
+      o.value = name;
+      o.textContent = label;
+      if (name) o.style.fontFamily = `'${name}', ${generic}`;
+      boxSel.appendChild(o);
+    });
+    const boxCur = () => a4Texts.find(t => t.block === fontPopAnchor) || null;
+    // ค่าที่กล่องใช้อยู่จริง (ยังไม่ได้ตั้งเฉพาะ = ค่ารวม)
+    const boxEff = t => t.style || { family: fontSt.text.family || "", size: fontSt.text.size,
+      bold: !!fontSt.text.bold, italic: !!fontSt.text.italic, underline: !!fontSt.text.underline };
+    function boxSync() {
+      const t = boxCur();
+      if (!t) return;
+      const st = boxEff(t);
+      boxGroup.querySelector(".box-name").textContent =
+        (a4Texts.length > 1 ? "กล่องที่ " + (a4Texts.indexOf(t) + 1) + " · " : "") + (t.style ? "ตั้งเฉพาะกล่อง" : "ตามค่ารวม");
+      boxSel.value = st.family && fontStack(st.family) ? st.family : "";
+      boxSize.value = st.size;
+      boxGroup.querySelectorAll(".fs-toggles button").forEach(b => b.setAttribute("aria-pressed", String(!!st[b.dataset.fx])));
+      boxGroup.querySelector(".box-reset").disabled = !t.style;
+    }
+    function boxCommit() {
+      a4Texts.forEach(applyTextStyle);
+      boxSync();
+      layoutA4();
+      saveA4ToThm();
+    }
+    function boxSet(patch) {
+      const t = boxCur();
+      if (!t) return;
+      t.style = Object.assign({}, boxEff(t), patch);
+      boxCommit();
+    }
+    boxSel.addEventListener("change", () => boxSet({ family: boxSel.value }));
+    const boxSetSize = v => {
+      v = Math.min(+boxSize.max, Math.max(+boxSize.min, Math.round(v)));
+      if (!isNaN(v)) boxSet({ size: v });
+    };
+    boxGroup.querySelector(".fs-dec").addEventListener("click", () => { const t = boxCur(); if (t) boxSetSize(boxEff(t).size - 1); });
+    boxGroup.querySelector(".fs-inc").addEventListener("click", () => { const t = boxCur(); if (t) boxSetSize(boxEff(t).size + 1); });
+    boxSize.addEventListener("change", () => boxSetSize(parseFloat(boxSize.value)));
+    boxGroup.querySelectorAll(".fs-toggles button").forEach(b => b.addEventListener("click", () => {
+      const t = boxCur();
+      if (t) boxSet({ [b.dataset.fx]: !boxEff(t)[b.dataset.fx] });
+    }));
+    boxGroup.querySelector(".box-all").addEventListener("click", () => {
+      const t = boxCur();
+      if (!t) return;
+      const st = t.style;
+      a4Texts.forEach(o => { o.style = st ? Object.assign({}, st) : null; });   // กล่องนี้ตามค่ารวม = ทุกกล่องตามค่ารวม
+      boxCommit();
+    });
+    boxGroup.querySelector(".box-reset").addEventListener("click", () => {
+      const t = boxCur();
+      if (!t) return;
+      t.style = null;
+      boxCommit();
+    });
+
     // ===== popup แบบอักษร: ดับเบิลคลิกข้อความบนหน้า A4 แล้วตั้งแบบอักษร/ขนาด/B I U ของข้อความกลุ่มนั้นได้ทันที =====
     // ชื่อเพลง → title · ผู้ประพันธ์/ทาง ข้อความอื่น ชื่อท่อน → text · โน้ต/ตารางโน้ต → music
     // ใช้สำเนา .font-group (fontPopGroups) ซึ่งผูกตัวจัดการและการบันทึกค่าชุดเดียวกับแผงแบบอักษร
     const FONT_POP_TARGETS = [
       [".a4-title", "title"],
-      [".a4-composer, .a4-text, .a4-label, .a4-grid td.paren, .a4-grid-label", "text"],
+      [".a4-text", "box"],   // กล่องข้อความอื่น: ตั้งรูปแบบเฉพาะกล่อง (ดู boxGroup)
+      [".a4-composer, .a4-label, .a4-grid td.paren, .a4-grid-label", "text"],
       [".a4-notes, .a4-grid", "music"],
     ];
     const fontPop = document.createElement("div");
@@ -5504,20 +6270,35 @@
     fontPopClose.className = "font-pop-close";
     fontPopClose.title = "ปิด (Esc)";
     fontPopClose.textContent = "✕";
-    fontPop.append(fontPopClose);
+    const fontPopGrip = document.createElement("div");
+    fontPopGrip.className = "font-pop-grip";
+    fontPopGrip.title = "ลากเพื่อย้าย";
+    fontPop.append(fontPopGrip, fontPopClose);
     document.body.append(fontPop);
     let fontPopGroup = null, fontPopAnchor = null;
+    let fontPopMoved = false;   // ผู้ใช้ลากย้ายแล้ว: ไม่ต้องวางตามข้อความอีก (เลื่อนหน้า/ย่อจอ = แค่ไม่ให้หลุดจอ)
     let fontPopAt = null;   // กล่องสูง (เช่น โน้ตทั้งหน้า): ตำแหน่งที่คลิกเทียบกับกล่อง { x, y } · กล่องเตี้ย = null
 
     function closeFontPop() {
       if (!fontPopGroup) return;
       fontPopGroup.remove();
       fontPopGroup = fontPopAnchor = null;
+      fontPopMoved = false;
       fontPop.hidden = true;
+    }
+    const fontPopZoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sys-zoom")) || 1;   // body ถูก zoom
+    // วาง popup ที่ (left, top) หน่วยจอ โดยไม่ให้หลุดขอบจอ
+    function moveFontPop(left, top) {
+      const z = fontPopZoom(), w = fontPop.offsetWidth * z, h = fontPop.offsetHeight * z;
+      left = Math.max(4, Math.min(left, innerWidth - w - 4));
+      top = Math.max(4, Math.min(top, innerHeight - Math.min(h, 40) - 4));   // ให้แถบจับยังโผล่ในจอเสมอ
+      fontPop.style.left = left / z + "px";
+      fontPop.style.top = top / z + "px";
     }
     function placeFontPop() {
       if (!fontPopAnchor || !fontPopAnchor.isConnected) { closeFontPop(); return; }
-      const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sys-zoom")) || 1;   // body ถูก zoom
+      const z = fontPopZoom();
+      if (fontPopMoved) { const r = fontPop.getBoundingClientRect(); moveFontPop(r.left, r.top); return; }
       let r = fontPopAnchor.getBoundingClientRect();
       if (fontPopAt) {   // วางใกล้จุดที่คลิก (สูงประมาณหนึ่งบรรทัด) ไม่ใช่เหนือทั้งกล่อง
         const y = r.top + fontPopAt.y * r.height;
@@ -5534,17 +6315,38 @@
       const r = anchor.getBoundingClientRect();
       fontPopAt = r.height > 120 && r.width && r.height
         ? { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height } : null;
-      if (fontPopGroup && fontPopGroup.dataset.group === group) { fontPopAnchor = anchor; placeFontPop(); return; }
+      fontPopMoved = false;   // ดับเบิลคลิกใหม่ = กลับไปวางข้างข้อความ
+      if (fontPopGroup && fontPopGroup.dataset.group === group) { fontPopAnchor = anchor; if (group === "box") boxSync(); placeFontPop(); return; }
       closeFontPop();
       const el = fontPopGroups[group];
       if (!el) return;
       fontPop.append(el);
       fontPopGroup = el;
       fontPopAnchor = anchor;
+      if (group === "box") boxSync();
       fontPop.hidden = false;
       placeFontPop();
     }
     fontPopClose.addEventListener("click", closeFontPop);
+
+    // ลากย้าย popup ด้วยเมาส์/นิ้ว: จับที่แถบบน หัวข้อ หรือพื้นที่ว่าง (ไม่ใช่ปุ่ม ช่องกรอก หรือตัวเลือก)
+    fontPop.addEventListener("pointerdown", e => {
+      if (e.button || e.target.closest("button, input, select, textarea, label, option")) return;
+      e.preventDefault();
+      const r = fontPop.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      fontPop.setPointerCapture(e.pointerId);
+      fontPop.classList.add("dragging");
+      const move = ev => { fontPopMoved = true; moveFontPop(ev.clientX - dx, ev.clientY - dy); };
+      const end = () => {
+        fontPop.classList.remove("dragging");
+        fontPop.removeEventListener("pointermove", move);
+        fontPop.removeEventListener("pointerup", end);
+        fontPop.removeEventListener("pointercancel", end);
+      };
+      fontPop.addEventListener("pointermove", move);
+      fontPop.addEventListener("pointerup", end);
+      fontPop.addEventListener("pointercancel", end);
+    });
 
     // ดับเบิลคลิกข้อความ = เปิด popup · คลิกครั้งเดียวที่ข้อความกลุ่มเดียวกัน = popup ยังเปิดอยู่ · คลิกที่อื่น = ปิด
     const fontPopHit = e => {
@@ -5596,11 +6398,26 @@
         const fx = (st.bold ? "b" : "") + (st.italic ? "i" : "") + (st.underline ? "u" : "");
         parts.push(`${g}=${fontEnc(st.family || "")},${st.size},${fx}`);
       });
+      // ตารางโน้ต: สีห้อง,ระยะห้อง,ระยะโน้ต
+      const gc = (fontSt.music.gridColor || FONT_GROUPS.music.gridColor).toLowerCase();
+      if (gc !== FONT_GROUPS.music.gridColor || gridPadNow !== GRID_PAD_DEF || noteGapNow !== NOTE_GAP_DEF)
+        parts.push(`grid=${fontEnc(gc).replace("#", "%23")},${gridPadNow},${noteGapNow}`);
       return parts.length ? `(#font ${parts.join(" ")})` : "";
     }
     function applyFontMeta(meta) {
+      fontMetaApplying = true;
+      try { applyFontMetaNow(meta); } finally { fontMetaApplying = false; }
+    }
+    function applyFontMetaNow(meta) {
       let changed = false;
+      if (meta.grid) {
+        const { color, pad, gap } = meta.grid;
+        if (color && color !== (fontSt.music.gridColor || "").toLowerCase()) { fontSt.music.gridColor = color; changed = true; }
+        if (pad != null && pad !== gridPadNow) setGridPad(pad, true);
+        if (gap != null && gap !== noteGapNow) setNoteGap(gap, true);
+      }
       for (const g in meta) {
+        if (g === "grid") continue;
         const m = meta[g], st = fontSt[g];
         const next = {
           family: m.family && fontStack(m.family) ? m.family : "",
@@ -5879,6 +6696,57 @@
       preview.textContent = "";
       status.textContent = "ลบประวัติทั้งหมดแล้ว";
     });
+
+    // ===== หน้าพิมพ์โน้ต: เลื่อนกระดาษตาม caret (แบบโปรแกรม Word) =====
+    // พิมพ์/ขึ้นบรรทัดใหม่/กดลูกศรจน caret ลงไปใต้ขอบล่างของจอ (หรือถูกแถบสถานะ/คีย์บอร์ดบนจอบัง) → เลื่อนหน้าลงให้เห็น caret
+    // caret ขึ้นไปเหนือแถบด้านบน → เลื่อนขึ้น · เว้นระยะไว้ราวสองบรรทัดเพื่อให้เห็นบรรทัดถัดไป
+    (function () {
+      const pane = document.getElementById("wysiwygPane");
+      const partsBar = document.getElementById("a4PartsBar");
+      const kb = document.getElementById("keyboard");
+      const footer = document.getElementById("footnote");
+      // ตำแหน่ง caret บนจอ: บรรทัดว่าง (เพิ่งกด Enter) ไม่มีกล่องข้อความ → แทรก span ชั่วคราวเพื่อวัด
+      function caretRect() {
+        const sel = getSelection();
+        if (!sel.rangeCount) return null;
+        const r = sel.getRangeAt(0).cloneRange();
+        r.collapse(false);
+        let rect = r.getClientRects()[0];
+        if (rect && (rect.width || rect.height)) return rect;
+        const probe = document.createElement("span");
+        probe.textContent = "\u200b";
+        const c = r.startContainer, o = r.startOffset;
+        if (c.nodeType === 1) r.insertNode(probe);
+        else if (o === 0) c.parentNode.insertBefore(probe, c);                     // ต้น/ท้ายโหนดข้อความ: วางข้าง ๆ
+        else if (o === c.length) c.parentNode.insertBefore(probe, c.nextSibling);  // (ไม่แยกโหนดข้อความ)
+        else return null;
+        rect = probe.getBoundingClientRect();
+        probe.remove();
+        return rect;
+      }
+      const visible = el => el && !el.hidden && getComputedStyle(el).display !== "none";
+      function followCaret() {
+        if (document.body.dataset.editMode !== "wysiwyg" || document.body.dataset.present) return;
+        const a = document.activeElement;
+        if (!a || !a.isContentEditable || !pane.contains(a)) return;
+        const rect = caretRect();
+        if (!rect || !rect.height) return;
+        const pad = Math.max(24, rect.height * 1.5);
+        let bottom = innerHeight;
+        if (visible(footer)) bottom = Math.min(bottom, footer.getBoundingClientRect().top);
+        if (visible(kb)) { const kr = kb.getBoundingClientRect(); if (kr.height && kr.top < innerHeight) bottom = Math.min(bottom, kr.top); }
+        let top = 0;
+        if (visible(partsBar)) top = Math.max(top, partsBar.getBoundingClientRect().bottom);   // แถบส่วนหน้า A4 ติดใต้แถบบนสุด
+        if (rect.bottom > bottom - pad) window.scrollBy(0, rect.bottom - (bottom - pad));
+        else if (rect.top < top + pad / 2) window.scrollBy(0, rect.top - (top + pad / 2));
+      }
+      let raf = 0;
+      const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(followCaret); };
+      pane.addEventListener("input", e => { if (!e.isComposing) later(); });
+      pane.addEventListener("keydown", e => {
+        if (/^(Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|Backspace|Delete)$/.test(e.key)) later();
+      });
+    })();
   </script>
 </body>
 </html>
